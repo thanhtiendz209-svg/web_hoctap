@@ -9,9 +9,9 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.ico">
   <link rel="apple-touch-icon" href="./icons/app-icon.png">
-  <link rel="stylesheet" href="./editor.css?v=0.6.0">
-  <script defer src="./install.js?v=0.6.0"></script>
-  <script type="module" src="./app.js?v=0.6.0"></script>
+  <link rel="stylesheet" href="./editor.css?v=0.6.1">
+  <script defer src="./install.js?v=0.6.1"></script>
+  <script type="module" src="./app.js?v=0.6.1"></script>
 </head>
 <body>
   <nav class="ribbon" aria-label="Công cụ viết và vẽ">
@@ -97,8 +97,13 @@
           </svg>
         </button>
         <button class="tool icon-only" id="fullscreen" data-icon="fullscreen" title="Toàn màn hình" aria-label="Toàn màn hình"></button>
-        <button class="tool icon-only" id="export" data-icon="download" title="Xuất PNG trang hiện tại" aria-label="Xuất PNG"></button>
-        <button class="tool icon-only" id="export-pdf" data-icon="pdf" title="Xuất PDF (in)" aria-label="Xuất PDF"></button>
+        <div class="download-menu">
+          <button class="tool icon-only" id="export-menu" data-icon="download" title="Tải xuống" aria-label="Tải xuống" aria-expanded="false" aria-controls="export-options"></button>
+          <div class="export-options" id="export-options" hidden role="menu" aria-label="Định dạng tải xuống">
+            <button class="tool export-choice" id="export" data-icon="download" role="menuitem">PNG — trang này</button>
+            <button class="tool export-choice" id="export-pdf" data-icon="pdf" role="menuitem">PDF — cả sổ</button>
+          </div>
+        </div>
       </div>
     </div>
   </footer>
