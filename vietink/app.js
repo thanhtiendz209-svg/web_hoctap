@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.5.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.6.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -24,6 +24,12 @@ const icons = {
   ellipse: '<ellipse cx="12" cy="12" rx="8" ry="6"/>',
   trash: '<path d="M4 7h16m-10 4v6m4-6v6M7 7l1 13h8l1-13M9 7V4h6v3"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  duplicate: '<rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M5 15V5.5A1.5 1.5 0 0 1 6.5 4H16"/>',
+  image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="1.8"/><path d="m21 16-4.5-4.5L9 19"/>',
+  page: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/>',
+  prev: '<path d="m14 6-6 6 6 6"/>',
+  next: '<path d="m10 6 6 6-6 6"/>',
+  pdf: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M9 13h6m-6 4h4"/>',
 };
 
 function icon(name) {
@@ -72,14 +78,12 @@ try {
     if (typeof saved?.dashed === 'boolean') brush.dashed = saved.dashed;
   }
 } catch {
-  // The drawing tools are still usable when local storage is unavailable.
 }
 
 function savePreferences() {
   try {
     localStorage.setItem(preferenceKey, JSON.stringify({ nib, brushes, eraserSize }));
   } catch {
-    // A storage restriction should not prevent the user from drawing.
   }
 }
 
@@ -94,6 +98,14 @@ function renderState(next) {
   $('selection-strip').hidden = next.selectedCount === 0;
   $('selection-count').textContent = `Đã chọn ${next.selectedCount} đối tượng`;
   if (next.selectedCount && mode !== 'select') activate('select');
+  const pageLabel = $('page-label');
+  if (pageLabel) pageLabel.textContent = `${next.pageIndex + 1} / ${next.pageCount}`;
+  const prevBtn = $('page-prev');
+  const nextBtn = $('page-next');
+  if (prevBtn) prevBtn.disabled = next.pageIndex <= 0;
+  if (nextBtn) nextBtn.disabled = next.pageIndex >= next.pageCount - 1;
+  const delPage = $('page-delete');
+  if (delPage) delPage.disabled = next.pageCount <= 1;
   const saveStatus = $('save-status');
   const message = next.saved
     ? 'Đã lưu trên thiết bị'
@@ -325,7 +337,28 @@ $('new').onclick = () => {
   if (confirm('Tạo ghi chú mới và thay thế ghi chú đang mở?')) editor.newNote();
 };
 $('export').onclick = () => editor.exportPng();
+$('export-pdf').onclick = () => editor.exportPdf().catch(err => alert(err.message || String(err)));
 $('delete-selection').onclick = () => editor.deleteSelection();
+$('duplicate-selection').onclick = () => editor.duplicateSelection();
+$('page-prev').onclick = () => editor.goToPage(state.pageIndex - 1);
+$('page-next').onclick = () => editor.goToPage(state.pageIndex + 1);
+$('page-add').onclick = () => editor.addPage(true);
+$('page-delete').onclick = () => {
+  if (state.pageCount <= 1) return;
+  if (confirm('Xóa trang hiện tại?')) editor.deletePage();
+};
+$('insert-image').onclick = () => $('image-input').click();
+$('image-input').onchange = async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    await editor.insertImageFile(file);
+    activate('select');
+  } catch (err) {
+    alert(err.message || String(err));
+  }
+};
 $('zoom-out').onclick = () => editor.zoomBy(1 / 1.2);
 $('zoom-in').onclick = () => editor.zoomBy(1.2);
 $('zoom-fit').onclick = () => editor.fit();
@@ -360,10 +393,14 @@ document.addEventListener('keydown', (event) => {
       if (event.shiftKey || key === 'y') editor.redo();
       else editor.undo();
     }
+    if (key === 'd') {
+      event.preventDefault();
+      editor.duplicateSelection();
+    }
     return;
   }
   if (event.altKey) return;
-  if (key === 'delete') editor.deleteSelection();
+  if (key === 'delete' || key === 'backspace') editor.deleteSelection();
   if (key === 'b') activate(nib);
   if (key === 'e') activate('eraser');
   if (key === 'v') activate('select');
