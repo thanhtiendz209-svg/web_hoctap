@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.6.2';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.7.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -115,6 +115,7 @@ function renderState(next) {
   saveStatus.lastElementChild.textContent = message;
   saveStatus.title = message;
   saveStatus.dataset.state = next.saveError ? 'error' : next.saved ? 'saved' : 'saving';
+  if (next.library) renderLibraryTree(next.library);
 }
 
 const editor = createEditor(canvas, {
@@ -345,7 +346,7 @@ $('title').oninput = () => editor.setTitle($('title').value);
 $('title').onblur = () => { $('title').value = state.title; };
 $('title').onkeydown = (event) => { if (event.key === 'Enter') event.target.blur(); };
 $('new').onclick = () => {
-  if (confirm('Tạo ghi chú mới và thay thế ghi chú đang mở?')) editor.newNote();
+  editor.newNote(state?.notebookId);
 };
 function closeExportMenu() {
   $('export-options').hidden = true;
@@ -410,6 +411,11 @@ document.addEventListener('fullscreenchange', () => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    if (!$('library-panel').hidden) {
+      closeLibrary();
+      $('library-toggle').focus();
+      return;
+    }
     if (!$('export-options').hidden) {
       closeExportMenu();
       $('export-menu').focus();
@@ -439,6 +445,134 @@ document.addEventListener('keydown', (event) => {
   if (key === 'e') activate('eraser');
   if (key === 'v') activate('select');
 });
+
+
+function formatUpdated(ts) {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleString('vi-VN', {
+      day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function renderLibraryTree(library) {
+  const tree = $('library-tree');
+  if (!tree || !library) return;
+  tree.textContent = '';
+  for (const notebook of library.notebooks) {
+    const block = document.createElement('section');
+    block.className = 'notebook-block';
+    block.dataset.notebookId = notebook.id;
+
+    const head = document.createElement('div');
+    head.className = 'notebook-head';
+    const nameInput = document.createElement('input');
+    nameInput.className = 'notebook-name';
+    nameInput.value = notebook.name;
+    nameInput.title = 'Đổi tên sổ';
+    nameInput.setAttribute('aria-label', 'Tên sổ tay');
+    nameInput.onchange = () => {
+      if (!editor.renameNotebook(notebook.id, nameInput.value)) nameInput.value = notebook.name;
+    };
+    const delNb = document.createElement('button');
+    delNb.type = 'button';
+    delNb.className = 'tool icon-only notebook-delete';
+    delNb.title = 'Xóa sổ (cần còn sổ khác và ghi chú)';
+    delNb.setAttribute('aria-label', 'Xóa sổ');
+    delNb.innerHTML = icon('trash');
+    delNb.onclick = () => {
+      if (!confirm(`Xóa sổ "${notebook.name}" và mọi ghi chú trong sổ?`)) return;
+      if (!editor.deleteNotebook(notebook.id)) alert('Không xóa được. Cần còn ít nhất một sổ và một ghi chú.');
+    };
+    head.append(nameInput, delNb);
+
+    const list = document.createElement('div');
+    list.className = 'notebook-notes';
+    const notes = library.notes.filter(n => n.notebookId === notebook.id);
+    if (!notes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'note-item-meta';
+      empty.style.padding = '.45rem';
+      empty.textContent = 'Chưa có ghi chú';
+      list.append(empty);
+    }
+    for (const note of notes) {
+      const row = document.createElement('div');
+      row.className = 'note-item';
+      row.setAttribute('role', 'treeitem');
+      if (note.active) row.setAttribute('aria-current', 'page');
+      const body = document.createElement('button');
+      body.type = 'button';
+      body.className = 'note-item-body';
+      body.style.cssText = 'border:0;background:transparent;text-align:left;width:100%;padding:0;cursor:pointer;color:inherit';
+      body.innerHTML = `<span class="note-item-title"></span><span class="note-item-meta"></span>`;
+      body.querySelector('.note-item-title').textContent = note.title || 'Không tiêu đề';
+      body.querySelector('.note-item-meta').textContent = `${note.pageCount || 1} trang · ${formatUpdated(note.updatedAt)}`;
+      body.onclick = () => {
+        editor.openNote(note.id);
+        closeLibrary();
+      };
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'tool icon-only note-delete';
+      del.title = 'Xóa ghi chú';
+      del.setAttribute('aria-label', 'Xóa ghi chú');
+      del.innerHTML = icon('trash');
+      del.onclick = (event) => {
+        event.stopPropagation();
+        if (!confirm(`Xóa ghi chú "${note.title}"?`)) return;
+        if (!editor.deleteNote(note.id)) alert('Cần giữ lại ít nhất một ghi chú.');
+      };
+      row.append(body, del);
+      list.append(row);
+    }
+
+    block.append(head, list);
+    tree.append(block);
+  }
+}
+
+function openLibrary() {
+  closePanel();
+  closeExportMenu();
+  $('library-panel').hidden = false;
+  $('library-toggle').setAttribute('aria-expanded', 'true');
+  if (!$('library-backdrop')) {
+    const backdrop = document.createElement('button');
+    backdrop.id = 'library-backdrop';
+    backdrop.className = 'library-backdrop';
+    backdrop.type = 'button';
+    backdrop.setAttribute('aria-label', 'Đóng sổ tay');
+    backdrop.onclick = closeLibrary;
+    document.body.append(backdrop);
+  }
+  $('library-backdrop').hidden = false;
+}
+
+function closeLibrary() {
+  $('library-panel').hidden = true;
+  $('library-toggle').setAttribute('aria-expanded', 'false');
+  const backdrop = $('library-backdrop');
+  if (backdrop) backdrop.hidden = true;
+}
+
+$('library-toggle').onclick = () => {
+  if ($('library-panel').hidden) openLibrary();
+  else closeLibrary();
+};
+$('library-close').onclick = closeLibrary;
+$('notebook-add').onclick = () => {
+  const name = prompt('Tên sổ tay mới', 'Sổ mới');
+  if (name === null) return;
+  editor.createNotebook(name);
+};
+$('note-add').onclick = () => {
+  const notebookId = state?.notebookId;
+  editor.newNote(notebookId);
+};
 
 activate(nib);
 renderState(editor.getState());

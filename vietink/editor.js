@@ -52,6 +52,108 @@ function normalizeNote(doc) {
   };
 }
 
+
+const libraryKey = 'vietink-library-v1';
+
+function uid(prefix) {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function serializePages(pages) {
+  return pages.map(p => ({
+    ...p,
+    marks: p.marks.map((mark) => mark.type === 'fountain'
+      ? { ...mark, type: 'pen', nib: 'fountain' }
+      : mark),
+  }));
+}
+
+function defaultLibrary() {
+  const nbId = uid('nb');
+  const noteId = uid('note');
+  const now = Date.now();
+  return {
+    version: 1,
+    notebooks: [{ id: nbId, name: 'Sổ chính', createdAt: now }],
+    notes: [{
+      id: noteId,
+      notebookId: nbId,
+      title: 'Ghi chú mới',
+      pages: [blankPage()],
+      pageIndex: 0,
+      updatedAt: now,
+    }],
+    activeNoteId: noteId,
+    cameras: {},
+  };
+}
+
+function saveLibrary(lib) {
+  localStorage.setItem(libraryKey, JSON.stringify(lib));
+}
+
+function sanitizeLibrary(raw) {
+  if (!raw || raw.version !== 1 || !Array.isArray(raw.notebooks) || !Array.isArray(raw.notes)) return null;
+  const notebooks = raw.notebooks
+    .filter(nb => nb && typeof nb.id === 'string' && typeof nb.name === 'string')
+    .map(nb => ({ id: nb.id, name: nb.name || 'Sổ tay', createdAt: Number(nb.createdAt) || Date.now() }));
+  if (!notebooks.length) return null;
+  const notebookIds = new Set(notebooks.map(nb => nb.id));
+  const notes = [];
+  for (const item of raw.notes) {
+    if (!item || typeof item.id !== 'string') continue;
+    const normalized = normalizeNote(item);
+    const notebookId = notebookIds.has(item.notebookId) ? item.notebookId : notebooks[0].id;
+    notes.push({
+      id: item.id,
+      notebookId,
+      title: normalized.title,
+      pages: normalized.pages,
+      pageIndex: normalized.pageIndex,
+      updatedAt: Number(item.updatedAt) || Date.now(),
+    });
+  }
+  if (!notes.length) {
+    const noteId = uid('note');
+    notes.push({
+      id: noteId,
+      notebookId: notebooks[0].id,
+      title: 'Ghi chú mới',
+      pages: [blankPage()],
+      pageIndex: 0,
+      updatedAt: Date.now(),
+    });
+  }
+  let activeNoteId = typeof raw.activeNoteId === 'string' ? raw.activeNoteId : notes[0].id;
+  if (!notes.some(n => n.id === activeNoteId)) activeNoteId = notes[0].id;
+  const cameras = raw.cameras && typeof raw.cameras === 'object' ? raw.cameras : {};
+  return { version: 1, notebooks, notes, activeNoteId, cameras };
+}
+
+function loadLibrary() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(libraryKey));
+    const ok = sanitizeLibrary(parsed);
+    if (ok) return ok;
+  } catch {
+  }
+  const legacy = loadNote();
+  const lib = defaultLibrary();
+  if (legacy?.note) {
+    const note = lib.notes[0];
+    lib.notes[0] = {
+      ...note,
+      title: legacy.note.title,
+      pages: legacy.note.pages,
+      pageIndex: legacy.note.pageIndex,
+      updatedAt: Date.now(),
+    };
+    if (legacy.camera) lib.cameras[note.id] = legacy.camera;
+  }
+  saveLibrary(lib);
+  return lib;
+}
+
 function currentPage(note) {
   return note.pages[note.pageIndex];
 }
@@ -275,9 +377,12 @@ export function paintBrushPreview(canvas, mark) {
 function loadNote() {
   try {
     const record = JSON.parse(localStorage.getItem(storageKey));
-    if (!record?.doc || !Array.isArray(record.doc.marks)) return null;
+    if (!record?.doc) return null;
     const document = record.doc;
-    const marks = document.marks.flatMap(mark => {
+    const hasPages = Array.isArray(document.pages);
+    const hasMarks = Array.isArray(document.marks);
+    if (!hasPages && !hasMarks) return null;
+    const marks = (hasMarks ? document.marks : []).flatMap(mark => {
       if (!brushKinds.has(mark?.type) && !shapeKinds.has(mark?.type)) return [];
       if (!Array.isArray(mark.pts)) return [];
       const points = mark.pts.filter(p => Number.isFinite(p?.x) && Number.isFinite(p?.y));
@@ -429,10 +534,22 @@ function makeSweep(start, end) {
 export function createEditor(canvas, { onChange = () => {} } = {}) {
   const ctx = canvas.getContext('2d');
   const stage = canvas.parentElement;
-  const stored = loadNote();
-  let note = stored?.note ?? blankNote();
-  let camera = stored?.camera ?? { x: 0, y: 24, z: 1 };
-  let placeInitialCamera = !stored?.camera;
+  let library = loadLibrary();
+  function activeEntry() {
+    return library.notes.find(n => n.id === library.activeNoteId) || library.notes[0];
+  }
+  function noteFromEntry(entry) {
+    return {
+      title: entry.title,
+      pages: entry.pages,
+      pageIndex: entry.pageIndex,
+    };
+  }
+  const entry0 = activeEntry();
+  let noteId = entry0.id;
+  let note = noteFromEntry(entry0);
+  let camera = library.cameras?.[noteId] ?? { x: 0, y: 24, z: 1 };
+  let placeInitialCamera = !library.cameras?.[noteId];
   let tool = 'pen';
   let brush = { color: '#26364c', width: 3, dashed: false };
   let eraserSize = eraserSizes.initial;
@@ -464,11 +581,27 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
 
   function getState() {
     const p = page();
+    const entry = library.notes.find(n => n.id === noteId);
     return {
       title: note.title, paper: p.paper, zoom: camera.z,
       pageIndex: note.pageIndex, pageCount: note.pages.length,
       canUndo: Boolean(undoStack.length), canRedo: Boolean(redoStack.length),
       selectedCount: selection.size, saved, saveError,
+      noteId,
+      notebookId: entry?.notebookId || library.notebooks[0]?.id,
+      library: {
+        notebooks: library.notebooks.map(nb => ({ id: nb.id, name: nb.name })),
+        notes: library.notes
+          .map(n => ({
+            id: n.id,
+            notebookId: n.notebookId,
+            title: n.title,
+            updatedAt: n.updatedAt,
+            pageCount: Array.isArray(n.pages) ? n.pages.length : 1,
+            active: n.id === noteId,
+          }))
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)),
+      },
     };
   }
 
@@ -481,14 +614,20 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
     if (!pendingSave) return;
     pendingSave = false;
     try {
-      // An older offline client can still display a fountain mark as regular
-      // ink. Its points retain the widths when opened again in this version.
-      const pages = note.pages.map(p => ({
-        ...p,
-        marks: p.marks.map((mark) => mark.type === 'fountain'
-          ? { ...mark, type: 'pen', nib: 'fountain' }
-          : mark),
-      }));
+      const pages = serializePages(note.pages);
+      library = {
+        ...library,
+        cameras: { ...library.cameras, [noteId]: { ...camera } },
+        activeNoteId: noteId,
+        notes: library.notes.map(n => n.id === noteId ? {
+          ...n,
+          title: note.title,
+          pages,
+          pageIndex: note.pageIndex,
+          updatedAt: Date.now(),
+        } : n),
+      };
+      saveLibrary(library);
       localStorage.setItem(storageKey, JSON.stringify({
         doc: { title: note.title, pages, pageIndex: note.pageIndex },
         cam: camera,
@@ -1329,6 +1468,124 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
   new ResizeObserver(resize).observe(stage);
   resize();
 
+
+  function switchToNote(id) {
+    if (id === noteId) return false;
+    const target = library.notes.find(n => n.id === id);
+    if (!target) return false;
+    pendingSave = true;
+    persist();
+    noteId = target.id;
+    note = noteFromEntry(target);
+    camera = library.cameras?.[noteId] ?? fittedCamera();
+    placeInitialCamera = !library.cameras?.[noteId];
+    selection = new Set();
+    undoStack = [];
+    redoStack = [];
+    library = { ...library, activeNoteId: noteId };
+    saveLibrary(library);
+    saved = true;
+    saveError = false;
+    notify();
+    requestDraw();
+    return true;
+  }
+
+  function createNotebook(name = 'Sổ mới') {
+    const nb = { id: uid('nb'), name: String(name || 'Sổ mới').trim() || 'Sổ mới', createdAt: Date.now() };
+    library = { ...library, notebooks: [...library.notebooks, nb] };
+    saveLibrary(library);
+    notify();
+    return nb;
+  }
+
+  function renameNotebook(id, name) {
+    const next = String(name || '').trim();
+    if (!next) return false;
+    library = {
+      ...library,
+      notebooks: library.notebooks.map(nb => nb.id === id ? { ...nb, name: next } : nb),
+    };
+    saveLibrary(library);
+    notify();
+    return true;
+  }
+
+  function deleteNotebook(id) {
+    if (library.notebooks.length <= 1) return false;
+    const remainingNotes = library.notes.filter(n => n.notebookId !== id);
+    if (!remainingNotes.length) return false;
+    const notebooks = library.notebooks.filter(nb => nb.id !== id);
+    let activeNoteId = library.activeNoteId;
+    if (!remainingNotes.some(n => n.id === activeNoteId)) activeNoteId = remainingNotes[0].id;
+    library = { ...library, notebooks, notes: remainingNotes, activeNoteId };
+    saveLibrary(library);
+    if (activeNoteId !== noteId) switchToNote(activeNoteId);
+    else notify();
+    return true;
+  }
+
+  function createNote(notebookId) {
+    const nbId = library.notebooks.some(nb => nb.id === notebookId)
+      ? notebookId
+      : (library.notes.find(n => n.id === noteId)?.notebookId || library.notebooks[0].id);
+    pendingSave = true;
+    persist();
+    const id = uid('note');
+    const blank = blankNote();
+    const entry = {
+      id,
+      notebookId: nbId,
+      title: blank.title,
+      pages: blank.pages,
+      pageIndex: 0,
+      updatedAt: Date.now(),
+    };
+    library = {
+      ...library,
+      notes: [...library.notes, entry],
+      activeNoteId: id,
+    };
+    saveLibrary(library);
+    noteId = id;
+    note = noteFromEntry(entry);
+    camera = fittedCamera();
+    placeInitialCamera = true;
+    selection = new Set();
+    undoStack = [];
+    redoStack = [];
+    saved = true;
+    notify();
+    requestDraw();
+    return entry;
+  }
+
+  function deleteNote(id) {
+    if (library.notes.length <= 1) return false;
+    const nextNotes = library.notes.filter(n => n.id !== id);
+    const cameras = { ...library.cameras };
+    delete cameras[id];
+    let activeNoteId = library.activeNoteId === id ? nextNotes[0].id : library.activeNoteId;
+    library = { ...library, notes: nextNotes, cameras, activeNoteId };
+    saveLibrary(library);
+    if (id === noteId) switchToNote(activeNoteId);
+    else notify();
+    return true;
+  }
+
+  function renameNote(id, title) {
+    const next = String(title || '').trim();
+    if (!next) return false;
+    library = {
+      ...library,
+      notes: library.notes.map(n => n.id === id ? { ...n, title: next, updatedAt: Date.now() } : n),
+    };
+    if (id === noteId) note = { ...note, title: next };
+    saveLibrary(library);
+    notify();
+    return true;
+  }
+
   return {
     getState,
     setTool(next) {
@@ -1364,14 +1621,19 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
     deletePage,
     goToPage,
     insertImageFile,
-    newNote() {
-      clearSelection();
-      camera = fittedCamera();
-      // Replace whole note without going through page mutator
-      pushHistory();
-      note = blankNote();
-      selection = new Set();
-      changed({ save: true });
+    newNote(notebookId) {
+      return createNote(notebookId);
+    },
+    openNote(id) {
+      return switchToNote(id);
+    },
+    createNotebook,
+    renameNotebook,
+    deleteNotebook,
+    deleteNote,
+    renameNote,
+    getLibrary() {
+      return getState().library;
     },
     zoomBy(factor) {
       if (factor > 0 && Number.isFinite(factor)) zoomAt(factor, { x: width / 2, y: height / 2 });

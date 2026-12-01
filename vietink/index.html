@@ -9,9 +9,9 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.ico">
   <link rel="apple-touch-icon" href="./icons/app-icon.png">
-  <link rel="stylesheet" href="./editor.css?v=0.6.1">
-  <script defer src="./install.js?v=0.6.1"></script>
-  <script type="module" src="./app.js?v=0.6.1"></script>
+  <link rel="stylesheet" href="./editor.css?v=0.7.0">
+  <script defer src="./install.js?v=0.7.0"></script>
+  <script type="module" src="./app.js?v=0.7.0"></script>
 </head>
 <body>
   <nav class="ribbon" aria-label="Công cụ viết và vẽ">
@@ -62,6 +62,7 @@
   </main>
   <footer class="statusbar">
     <div class="note-meta">
+      <button class="tool icon-only" id="library-toggle" data-icon="page" title="Sổ tay" aria-label="Sổ tay" aria-expanded="false" aria-controls="library-panel"></button>
       <input class="note-title" id="title" aria-label="Tên ghi chú" title="Đổi tên ghi chú" maxlength="100" value="Ghi chú mới">
       <span class="save-status" id="save-status" data-icon="check" role="status" title="Đã lưu trên thiết bị"><span>Đã lưu trên thiết bị</span></span>
     </div>
@@ -107,6 +108,19 @@
       </div>
     </div>
   </footer>
+
+
+  <aside class="library-panel" id="library-panel" hidden aria-label="Sổ tay">
+    <header class="panel-heading">
+      <h2>Sổ tay</h2>
+      <button class="tool icon-only" type="button" id="library-close" data-icon="close" aria-label="Đóng sổ tay"></button>
+    </header>
+    <div class="library-actions">
+      <button class="tool panel-action" id="notebook-add" type="button">+ Sổ mới</button>
+      <button class="tool panel-action" id="note-add" type="button">+ Ghi chú</button>
+    </div>
+    <div class="library-tree" id="library-tree" role="tree"></div>
+  </aside>
 
   <section class="panel" id="brush-panel" aria-label="Chỉnh bút" hidden>
     <header class="panel-heading">
