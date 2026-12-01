@@ -9,7 +9,7 @@ const shapeKinds = new Set([
 ]);
 
 const brushKinds = new Set(['pen', 'fountain', 'pencil', 'marker']);
-const tools = new Set([...brushKinds, ...shapeKinds, 'eraser', 'select', 'laser', 'pan']);
+const tools = new Set([...brushKinds, ...shapeKinds, 'eraser', 'select', 'laser', 'pan', 'bg']);
 const pointEpsilon = 1e-8;
 export const eraserSizes = Object.freeze({ min: 6, max: 72, initial: 24 });
 
@@ -22,8 +22,22 @@ const length = point => Math.hypot(point.x, point.y);
 const lerp = (a, b, t) => add(a, scale(subtract(b, a), t));
 
 function blankPage(paper = 'lines') {
-  return { paper, height: 3200, marks: [] };
+  return { paper, height: 3200, marks: [], bg: null };
 }
+
+function normalizeBg(bg) {
+  if (!bg || typeof bg.src !== 'string') return null;
+  return {
+    src: bg.src,
+    x: Number.isFinite(bg.x) ? bg.x : 0,
+    y: Number.isFinite(bg.y) ? bg.y : 0,
+    scaleX: Number.isFinite(bg.scaleX) ? clamp(bg.scaleX, 0.15, 6) : (Number.isFinite(bg.scale) ? clamp(bg.scale, 0.15, 6) : 1),
+    scaleY: Number.isFinite(bg.scaleY) ? clamp(bg.scaleY, 0.15, 8) : (Number.isFinite(bg.scale) ? clamp(bg.scale, 0.15, 8) : 1),
+    w: Number.isFinite(bg.w) ? bg.w : 0,
+    h: Number.isFinite(bg.h) ? bg.h : 0,
+  };
+}
+
 
 function blankNote() {
   return { title: 'Ghi chú mới', pages: [blankPage()], pageIndex: 0 };
@@ -48,6 +62,7 @@ function normalizeNote(doc) {
         paper: paperKinds.has(p?.paper) ? p.paper : 'lines',
         height: Number.isFinite(p?.height) ? Math.max(600, p.height) : 3200,
         marks: Array.isArray(p?.marks) ? p.marks : [],
+        bg: normalizeBg(p?.bg),
       }))
     : [blankPage()];
   const pageIndex = clamp(Number.isFinite(doc.pageIndex) ? doc.pageIndex : 0, 0, pages.length - 1);
@@ -662,6 +677,8 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
       pageIndex: note.pageIndex, pageCount: note.pages.length,
       canUndo: Boolean(undoStack.length), canRedo: Boolean(redoStack.length),
       selectedCount: selection.size, saved, saveError,
+      hasBackground: Boolean(page().bg),
+      bgScaleY: page().bg?.scaleY || 1,
       noteId,
       notebookId: entry?.notebookId || library.notebooks[0]?.id,
       library: {
@@ -858,6 +875,20 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
   function paintPaper(context, view) {
     context.fillStyle = '#fdfdff';
     context.fillRect(0, 0, paperWidth, page().height);
+    const bg = page().bg;
+    if (bg?.src) {
+      const img = getImage(bg.src);
+      if (img.complete && img.naturalWidth) {
+        const w = (bg.w || img.naturalWidth) * (bg.scaleX || 1);
+        const h = (bg.h || img.naturalHeight) * (bg.scaleY || 1);
+        context.save();
+        context.globalAlpha = 1;
+        context.drawImage(img, bg.x || 0, bg.y || 0, w, h);
+        context.restore();
+      } else {
+        img.onload = () => requestDraw();
+      }
+    }
     const step = 28;
     const start = Math.max(0, Math.floor(view.top / step) * step);
     const end = Math.min(page().height, view.bottom + step);
@@ -1160,6 +1191,23 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
       setCamera({ ...gesture.camera, x: gesture.camera.x + delta.x, y: gesture.camera.y + delta.y });
       return;
     }
+    if (gesture.kind === 'bg-pan' || gesture.kind === 'bg-stretch') {
+      const now = model(point);
+      const delta = subtract(now, gesture.origin);
+      const src = gesture.bg;
+      let bg;
+      let height = page().height;
+      if (gesture.kind === 'bg-pan') {
+        bg = { ...src, x: src.x + delta.x, y: src.y + delta.y };
+      } else {
+        const nextScaleY = clamp(((src.h || 1) * (src.scaleY || 1) + delta.y) / Math.max(1, src.h || 1), 0.15, 8);
+        bg = { ...src, scaleY: nextScaleY };
+        height = Math.max(height, (src.y || 0) + (src.h || 0) * nextScaleY + 200);
+      }
+      note = withPage(p => ({ ...p, bg, height }));
+      requestDraw();
+      return;
+    }
     if (gesture.kind === 'marquee') {
       gesture.end = paperPoint(model(point));
       requestDraw();
@@ -1232,6 +1280,17 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
       gesture = { ...base, kind: 'pan', start: point, camera: { ...camera } };
       return;
     }
+    if (tool === 'bg' && page().bg) {
+      const bg = page().bg;
+      gesture = {
+        ...base,
+        kind: event.shiftKey ? 'bg-stretch' : 'bg-pan',
+        start: point,
+        origin: model(point),
+        bg: { ...bg },
+      };
+      return;
+    }
     const start = model(point);
     if (start.x < 0 || start.x > paperWidth || start.y < 0) return;
     if (tool === 'select' || event.shiftKey) {
@@ -1283,6 +1342,10 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
     if (finished.kind === 'laser' && laser) laser.stopped = performance.now();
     if (canceled) {
       changed();
+      return;
+    }
+    if (finished.kind === 'bg-pan' || finished.kind === 'bg-stretch') {
+      changed({ save: true });
       return;
     }
     if (finished.kind === 'draw') {
@@ -1581,6 +1644,95 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
   resize();
 
 
+
+  async function loadPdfjs() {
+    if (window.__inkPdfjs) return window.__inkPdfjs;
+    const pdfjs = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs';
+    window.__inkPdfjs = pdfjs;
+    return pdfjs;
+  }
+
+  async function renderPdfPage(pdf, pageNumber, maxWidth = paperWidth - 40) {
+    const pdfPage = await pdf.getPage(pageNumber);
+    const unscaled = pdfPage.getViewport({ scale: 1 });
+    const scale = maxWidth / unscaled.width;
+    const viewport = pdfPage.getViewport({ scale: scale * 2 });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    const ctx = canvas.getContext('2d', { alpha: false });
+    await pdfPage.render({ canvasContext: ctx, viewport }).promise;
+    return {
+      src: canvas.toDataURL('image/jpeg', 0.85),
+      w: maxWidth,
+      h: unscaled.height * scale,
+    };
+  }
+
+  async function importPdfFile(file) {
+    if (!file || (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name || ''))) {
+      throw new Error('Chọn file PDF');
+    }
+    const pdfjs = await loadPdfjs();
+    const buffer = await file.arrayBuffer();
+    const pdf = await pdfjs.getDocument({ data: buffer }).promise;
+    const maxPages = Math.min(pdf.numPages, 15);
+    const pages = [];
+    for (let i = 1; i <= maxPages; i++) {
+      const rendered = await renderPdfPage(pdf, i);
+      pages.push({
+        paper: 'blank',
+        height: Math.max(3200, rendered.h + 160),
+        marks: [],
+        bg: {
+          src: rendered.src,
+          x: 20,
+          y: 20,
+          scaleX: 1,
+          scaleY: 1,
+          w: rendered.w,
+          h: rendered.h,
+        },
+      });
+    }
+    if (!pages.length) throw new Error('PDF không có trang');
+    pushHistory();
+    note = {
+      title: (file.name || 'PDF').replace(/\.pdf$/i, '') || 'PDF',
+      pages,
+      pageIndex: 0,
+    };
+    camera = fittedCamera();
+    placeInitialCamera = true;
+    selection = new Set();
+    undoStack = [];
+    redoStack = [];
+    changed({ save: true });
+    requestDraw();
+    return { pageCount: pages.length };
+  }
+
+  function setBackgroundTransform({ scaleX, scaleY, x, y } = {}) {
+    if (!page().bg) return false;
+    commit(withPage(p => {
+      const bg = { ...p.bg };
+      if (Number.isFinite(scaleX)) bg.scaleX = clamp(scaleX, 0.15, 6);
+      if (Number.isFinite(scaleY)) bg.scaleY = clamp(scaleY, 0.15, 8);
+      if (Number.isFinite(x)) bg.x = x;
+      if (Number.isFinite(y)) bg.y = y;
+      const h = (bg.y || 0) + (bg.h || 0) * (bg.scaleY || 1) + 200;
+      return { ...p, bg, height: Math.max(p.height, h) };
+    }));
+    return true;
+  }
+
+  function clearBackground() {
+    if (!page().bg) return false;
+    commit(withPage(p => ({ ...p, bg: null })));
+    return true;
+  }
+
   function switchToNote(id) {
     if (id === noteId) return false;
     const target = library.notes.find(n => n.id === id);
@@ -1735,6 +1887,9 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
     deletePage,
     goToPage,
     insertImageFile,
+    importPdfFile,
+    setBackgroundTransform,
+    clearBackground,
     newNote(notebookId) {
       return createNote(notebookId);
     },

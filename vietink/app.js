@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.8.1';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.9.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -125,6 +125,14 @@ function renderState(next) {
   saveStatus.title = message;
   saveStatus.dataset.state = next.saveError ? 'error' : next.saved ? 'saved' : 'saving';
   if (next.library) renderLibraryTree(next.library);
+  const bgStrip = $('bg-strip');
+  const bgBtn = $('bg-adjust');
+  if (bgStrip) bgStrip.hidden = !next.hasBackground;
+  if (bgBtn) bgBtn.hidden = !next.hasBackground;
+  const scaleY = $('bg-scale-y');
+  if (scaleY && next.hasBackground && document.activeElement !== scaleY) {
+    scaleY.value = String(next.bgScaleY || 1);
+  }
 }
 
 const editor = createEditor(canvas, {
@@ -600,6 +608,29 @@ $('notebook-add').onclick = () => {
 $('note-add').onclick = () => {
   const notebookId = state?.notebookId;
   editor.newNote(notebookId);
+};
+
+
+$('import-pdf').onclick = () => $('pdf-input').click();
+$('pdf-input').onchange = async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const result = await editor.importPdfFile(file);
+    activate('bg');
+    alert(`Đã nạp ${result.pageCount} trang PDF làm nền. Kéo để di chuyển, giữ Shift và kéo dọc để giãn dòng viết.`);
+  } catch (err) {
+    alert(err.message || String(err));
+  }
+};
+$('bg-adjust').onclick = () => activate('bg');
+$('bg-scale-y').oninput = (event) => {
+  editor.setBackgroundTransform({ scaleY: Number(event.target.value) });
+};
+$('bg-reset').onclick = () => editor.setBackgroundTransform({ scaleX: 1, scaleY: 1, x: 20, y: 20 });
+$('bg-clear').onclick = () => {
+  if (confirm('Gỡ nền PDF trang hiện tại?')) editor.clearBackground();
 };
 
 activate(nib);

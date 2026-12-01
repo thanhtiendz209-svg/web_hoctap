@@ -9,9 +9,9 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.ico">
   <link rel="apple-touch-icon" href="./icons/app-icon.png">
-  <link rel="stylesheet" href="./editor.css?v=0.8.1">
-  <script defer src="./install.js?v=0.8.1"></script>
-  <script type="module" src="./app.js?v=0.8.1"></script>
+  <link rel="stylesheet" href="./editor.css?v=0.9.0">
+  <script defer src="./install.js?v=0.9.0"></script>
+  <script type="module" src="./app.js?v=0.9.0"></script>
 </head>
 <body class="scrble">
   <nav class="ribbon" aria-label="Công cụ viết và vẽ">
@@ -53,12 +53,19 @@
   <main id="stage" aria-label="Trang viết">
     <canvas id="paper-canvas" aria-label="Giấy ghi chú"></canvas>
     <div id="eraser-cursor" class="eraser-cursor" aria-hidden="true" hidden></div>
+    <div class="bg-strip" id="bg-strip" hidden>
+      <span>PDF nền</span>
+      <label class="bg-scale">Giãn dọc <input type="range" id="bg-scale-y" min="0.5" max="3" step="0.05" value="1"></label>
+      <button class="tool" id="bg-reset" type="button">Reset</button>
+      <button class="tool" id="bg-clear" type="button">Gỡ nền</button>
+    </div>
     <div class="selection-strip" id="selection-strip" hidden>
       <span id="selection-count"></span>
       <button class="tool icon-only" id="duplicate-selection" data-icon="duplicate" title="Nhân bản (Ctrl+D)" aria-label="Nhân bản"></button>
       <button class="tool icon-only" id="delete-selection" data-icon="trash" title="Xóa vùng đã chọn (Delete)" aria-label="Xóa vùng đã chọn"></button>
     </div>
     <input type="file" id="image-input" accept="image/*" hidden>
+    <input type="file" id="pdf-input" accept="application/pdf,.pdf" hidden>
   </main>
   <footer class="statusbar">
     <div class="note-meta">
@@ -90,6 +97,8 @@
         <button class="tool icon-only" id="page-delete" data-icon="trash" title="Xóa trang" aria-label="Xóa trang"></button>
       </div>
       <div class="tool-group document-actions">
+        <button class="tool icon-only" id="import-pdf" data-icon="pdf" title="PDF làm nền" aria-label="PDF làm nền"></button>
+        <button class="tool icon-only" id="bg-adjust" data-mode="bg" data-icon="hand" title="Kéo / giãn PDF nền (Shift = giãn dọc)" aria-label="Chỉnh PDF nền" hidden></button>
         <button class="tool icon-only desktop-only" id="insert-image" data-icon="image" title="Chèn ảnh" aria-label="Chèn ảnh"></button>
         <button class="tool icon-only" id="new" data-icon="new" title="Tạo ghi chú" aria-label="Tạo ghi chú"></button>
         <button class="tool icon-only" id="install" type="button" title="Cài Ink Study" aria-label="Cài Ink Study" hidden>
