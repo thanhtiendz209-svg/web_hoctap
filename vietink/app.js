@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.8.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.8.1';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -264,8 +264,6 @@ for (const [buttonId, panelId, activateTool] of [
 for (const button of all('[data-close-panel]')) button.onclick = () => closePanel(true);
 document.addEventListener('pointerdown', (event) => {
   if (openedPanel && !openedPanel.panel.contains(event.target) && !openedPanel.button.contains(event.target)) closePanel();
-  const menu = $('export-options');
-  if (menu && !menu.hidden && !event.target.closest('.download-menu')) closeExportMenu();
 });
 window.addEventListener('resize', positionPanel);
 document.querySelector('.ribbon').addEventListener('scroll', positionPanel);
@@ -401,24 +399,7 @@ $('title').onkeydown = (event) => { if (event.key === 'Enter') event.target.blur
 $('new').onclick = () => {
   editor.newNote(state?.notebookId);
 };
-function closeExportMenu() {
-  $('export-options').hidden = true;
-  $('export-menu').setAttribute('aria-expanded', 'false');
-}
-$('export-menu').onclick = (event) => {
-  event.stopPropagation();
-  const menu = $('export-options');
-  const open = menu.hidden;
-  closePanel();
-  menu.hidden = !open;
-  $('export-menu').setAttribute('aria-expanded', open ? 'true' : 'false');
-};
-$('export').onclick = () => {
-  closeExportMenu();
-  editor.exportPng();
-};
 $('export-pdf').onclick = () => {
-  closeExportMenu();
   editor.exportPdf().catch(err => alert(err.message || String(err)));
 };
 $('delete-selection').onclick = () => editor.deleteSelection();
@@ -467,11 +448,6 @@ document.addEventListener('keydown', (event) => {
     if (!$('library-panel').hidden) {
       closeLibrary();
       $('library-toggle').focus();
-      return;
-    }
-    if (!$('export-options').hidden) {
-      closeExportMenu();
-      $('export-menu').focus();
       return;
     }
     if (openedPanel) closePanel(true);
@@ -590,7 +566,6 @@ function renderLibraryTree(library) {
 
 function openLibrary() {
   closePanel();
-  closeExportMenu();
   $('library-panel').hidden = false;
   $('library-toggle').setAttribute('aria-expanded', 'true');
   if (!$('library-backdrop')) {

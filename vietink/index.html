@@ -9,9 +9,9 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.ico">
   <link rel="apple-touch-icon" href="./icons/app-icon.png">
-  <link rel="stylesheet" href="./editor.css?v=0.8.0">
-  <script defer src="./install.js?v=0.8.0"></script>
-  <script type="module" src="./app.js?v=0.8.0"></script>
+  <link rel="stylesheet" href="./editor.css?v=0.8.1">
+  <script defer src="./install.js?v=0.8.1"></script>
+  <script type="module" src="./app.js?v=0.8.1"></script>
 </head>
 <body class="scrble">
   <nav class="ribbon" aria-label="Công cụ viết và vẽ">
@@ -77,7 +77,7 @@
         </select>
         <span data-icon="chevron" aria-hidden="true"></span>
       </label>
-      <div class="tool-group zoom">
+      <div class="tool-group zoom desktop-only">
         <button class="tool icon-only" id="zoom-out" data-icon="minus" title="Thu nhỏ trang" aria-label="Thu nhỏ trang"></button>
         <button class="tool zoom-fit" id="zoom-fit" title="Vừa chiều rộng" aria-label="Vừa chiều rộng">100%</button>
         <button class="tool icon-only" id="zoom-in" data-icon="plus" title="Phóng to trang" aria-label="Phóng to trang"></button>
@@ -90,21 +90,15 @@
         <button class="tool icon-only" id="page-delete" data-icon="trash" title="Xóa trang" aria-label="Xóa trang"></button>
       </div>
       <div class="tool-group document-actions">
-        <button class="tool icon-only" id="insert-image" data-icon="image" title="Chèn ảnh" aria-label="Chèn ảnh"></button>
+        <button class="tool icon-only desktop-only" id="insert-image" data-icon="image" title="Chèn ảnh" aria-label="Chèn ảnh"></button>
         <button class="tool icon-only" id="new" data-icon="new" title="Tạo ghi chú" aria-label="Tạo ghi chú"></button>
         <button class="tool icon-only" id="install" type="button" title="Cài Ink Study" aria-label="Cài Ink Study" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <path d="M11 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5m-10 3h6m1-14v9m-4-4 4 4 4-4"/>
           </svg>
         </button>
-        <button class="tool icon-only" id="fullscreen" data-icon="fullscreen" title="Toàn màn hình" aria-label="Toàn màn hình"></button>
-        <div class="download-menu">
-          <button class="tool icon-only" id="export-menu" data-icon="download" title="Tải xuống" aria-label="Tải xuống" aria-expanded="false" aria-controls="export-options"></button>
-          <div class="export-options" id="export-options" hidden role="menu" aria-label="Định dạng tải xuống">
-            <button class="tool export-choice" id="export" data-icon="download" role="menuitem">PNG — trang này</button>
-            <button class="tool export-choice" id="export-pdf" data-icon="pdf" role="menuitem">PDF — cả sổ</button>
-          </div>
-        </div>
+        <button class="tool icon-only desktop-only" id="fullscreen" data-icon="fullscreen" title="Toàn màn hình" aria-label="Toàn màn hình"></button>
+        <button class="tool icon-only" id="export-pdf" data-icon="pdf" title="Xuất PDF" aria-label="Xuất PDF"></button>
       </div>
     </div>
   </footer>
