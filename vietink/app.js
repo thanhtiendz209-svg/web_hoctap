@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.7.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.8.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -41,7 +41,16 @@ const all = (selector) => [...document.querySelectorAll(selector)];
 for (const host of all('[data-icon]')) host.insertAdjacentHTML('afterbegin', icon(host.dataset.icon));
 
 const nibNames = { pen: 'Bút bi', fountain: 'Bút mực', pencil: 'Bút chì', marker: 'Dạ quang' };
-const shapeNames = { line: 'Đường thẳng', rect: 'Hình chữ nhật', ellipse: 'Hình elip' };
+const shapeNames = {
+  line: 'Đường thẳng', arrow: 'Mũi tên', double_arrow: 'Hai mũi tên',
+  circle: 'Hình tròn', ellipse: 'Hình elip', square: 'Hình vuông', rect: 'Hình chữ nhật',
+  triangle: 'Tam giác', right_triangle: 'Tam giác vuông', diamond: 'Hình thoi',
+  pentagon: 'Ngũ giác', hexagon: 'Lục giác', heptagon: 'Thất giác', octagon: 'Bát giác', star: 'Hình sao',
+};
+let shapeStroke = 'solid';
+let shapeFillMode = 'none'; // none | pen | custom
+let shapeFillColor = '#c7d7ea';
+
 const colors = [
   ['#20334b', 'Xanh đen'], ['#186b5f', 'Xanh ngọc'], ['#276cc2', 'Xanh lam'],
   ['#8255b0', 'Tím'], ['#da5760', 'Đỏ hồng'], ['#f0b941', 'Vàng'],
@@ -144,6 +153,7 @@ function activate(next) {
   more.querySelector('span').textContent = mode === 'pan' ? 'Cuộn' : mode === 'laser' ? 'Laser' : 'Thêm';
   more.setAttribute('aria-pressed', actionIcon !== 'more');
   updateBrush();
+  if (Object.hasOwn(shapeNames, next)) applyShapeStyle();
 }
 
 function updateBrush() {
@@ -276,10 +286,53 @@ for (const button of all('[data-nib]')) {
 for (const button of all('[data-shape]')) {
   button.onclick = () => {
     shape = button.dataset.shape;
-    closePanel(true);
+    if (button.dataset.stroke) shapeStroke = button.dataset.stroke;
+    for (const cell of all('.shape-cell')) {
+      cell.setAttribute('aria-pressed', cell === button);
+    }
+    applyShapeStyle();
     activate(shape);
   };
 }
+
+function currentShapeFill() {
+  if (shapeFillMode === 'pen') return brushes[nib].color;
+  if (shapeFillMode === 'custom') return shapeFillColor;
+  return null;
+}
+
+function applyShapeStyle() {
+  const fill = currentShapeFill();
+  editor.setBrush({
+    ...brushes[nib],
+    dashed: shapeStroke === 'dashed',
+    strokeStyle: shapeStroke,
+    shapeFill: fill,
+  });
+  for (const chip of all('[data-fill]')) {
+    chip.setAttribute('aria-pressed', chip.dataset.fill === shapeFillMode);
+  }
+}
+
+for (const chip of all('[data-fill]')) {
+  chip.onclick = () => {
+    shapeFillMode = chip.dataset.fill;
+    if (shapeFillMode === 'custom') {
+      const input = $('shape-fill-color');
+      input.hidden = false;
+      input.click();
+    }
+    applyShapeStyle();
+    if (Object.hasOwn(shapeNames, mode)) activate(shape);
+  };
+}
+$('shape-fill-color').oninput = (event) => {
+  shapeFillColor = event.target.value;
+  shapeFillMode = 'custom';
+  applyShapeStyle();
+  if (Object.hasOwn(shapeNames, mode)) activate(shape);
+};
+
 $('stroke-width').oninput = (event) => {
   brushes[nib].width = Number(event.target.value);
   activate(nib);

@@ -1,7 +1,13 @@
 const storageKey = 'vietink-trial-2026-v2';
 const paperWidth = 900;
 const paperKinds = new Set(['lines', 'grid', 'dots', 'blank']);
-const shapeKinds = new Set(['line', 'rect', 'ellipse']);
+const shapeKinds = new Set([
+  'line', 'arrow', 'double_arrow',
+  'circle', 'ellipse', 'square', 'rect',
+  'triangle', 'right_triangle', 'diamond',
+  'pentagon', 'hexagon', 'heptagon', 'octagon', 'star',
+]);
+
 const brushKinds = new Set(['pen', 'fountain', 'pencil', 'marker']);
 const tools = new Set([...brushKinds, ...shapeKinds, 'eraser', 'select', 'laser', 'pan']);
 const pointEpsilon = 1e-8;
@@ -203,16 +209,85 @@ function inkLerp(a, b, t) {
   return point;
 }
 
+function regularPolygon(center, rx, ry, sides, rotation = -Math.PI / 2) {
+  return Array.from({ length: sides + 1 }, (_, i) => {
+    const theta = rotation + (i / sides) * 2 * Math.PI;
+    return { x: center.x + Math.cos(theta) * rx, y: center.y + Math.sin(theta) * ry };
+  });
+}
+
+function starPolygon(center, rx, ry, points = 5) {
+  const out = [];
+  for (let i = 0; i < points * 2; i++) {
+    const radiusScale = i % 2 === 0 ? 1 : 0.45;
+    const theta = -Math.PI / 2 + (i / (points * 2)) * 2 * Math.PI;
+    out.push({
+      x: center.x + Math.cos(theta) * rx * radiusScale,
+      y: center.y + Math.sin(theta) * ry * radiusScale,
+    });
+  }
+  out.push(out[0]);
+  return out;
+}
+
+function arrowHead(from, to, size = 14) {
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  return [
+    {
+      x: to.x - size * Math.cos(angle - Math.PI / 6),
+      y: to.y - size * Math.sin(angle - Math.PI / 6),
+    },
+    to,
+    {
+      x: to.x - size * Math.cos(angle + Math.PI / 6),
+      y: to.y - size * Math.sin(angle + Math.PI / 6),
+    },
+  ];
+}
+
 function pointsForShape(mark) {
   const start = mark.pts[0];
   const end = mark.pts.at(-1);
-  if (mark.type === 'line') return [start, end];
-  if (mark.type === 'rect') {
-    return [start, { x: end.x, y: start.y }, end, { x: start.x, y: end.y }, start];
+  if (!start || !end) return [];
+  const type = mark.type;
+  if (type === 'line' || type === 'arrow' || type === 'double_arrow') {
+    return [start, end];
   }
-  const center = lerp(start, end, 0.5);
-  const rx = Math.abs(start.x - end.x) / 2;
-  const ry = Math.abs(start.y - end.y) / 2;
+  let left = Math.min(start.x, end.x);
+  let right = Math.max(start.x, end.x);
+  let top = Math.min(start.y, end.y);
+  let bottom = Math.max(start.y, end.y);
+  if (type === 'square' || type === 'circle') {
+    const side = Math.max(right - left, bottom - top);
+    if (end.x < start.x) left = start.x - side;
+    else right = start.x + side;
+    if (end.y < start.y) top = start.y - side;
+    else bottom = start.y + side;
+  }
+  const a = { x: left, y: top };
+  const b = { x: right, y: top };
+  const c = { x: right, y: bottom };
+  const d = { x: left, y: bottom };
+  const center = { x: (left + right) / 2, y: (top + bottom) / 2 };
+  const rx = (right - left) / 2;
+  const ry = (bottom - top) / 2;
+  if (type === 'rect' || type === 'square') return [a, b, c, d, a];
+  if (type === 'triangle') return [{ x: center.x, y: top }, c, d, { x: center.x, y: top }];
+  if (type === 'right_triangle') return [a, c, d, a];
+  if (type === 'diamond') {
+    return [
+      { x: center.x, y: top },
+      { x: right, y: center.y },
+      { x: center.x, y: bottom },
+      { x: left, y: center.y },
+      { x: center.x, y: top },
+    ];
+  }
+  if (type === 'pentagon') return regularPolygon(center, rx, ry, 5);
+  if (type === 'hexagon') return regularPolygon(center, rx, ry, 6);
+  if (type === 'heptagon') return regularPolygon(center, rx, ry, 7);
+  if (type === 'octagon') return regularPolygon(center, rx, ry, 8);
+  if (type === 'star') return starPolygon(center, rx, ry, 5);
   const steps = clamp(Math.ceil(Math.PI * (rx + ry) / 5), 24, 160);
   return Array.from({ length: steps + 1 }, (_, i) => {
     const theta = i / steps * 2 * Math.PI;
@@ -551,7 +626,7 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
   let camera = library.cameras?.[noteId] ?? { x: 0, y: 24, z: 1 };
   let placeInitialCamera = !library.cameras?.[noteId];
   let tool = 'pen';
-  let brush = { color: '#26364c', width: 3, dashed: false };
+  let brush = { color: '#26364c', width: 3, dashed: false, strokeStyle: 'solid', shapeFill: null };
   let eraserSize = eraserSizes.initial;
   let selection = new Set();
   let undoStack = [];
@@ -858,11 +933,18 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
     context.lineCap = 'round';
     context.lineJoin = 'round';
     context.globalAlpha = opacity * brushAlpha(mark.type);
-    if (mark.dashed) {
+    const strokeStyle = mark.strokeStyle || (mark.dashed ? 'dashed' : 'solid');
+    if (strokeStyle === 'dashed' || (mark.dashed && strokeStyle === 'solid')) {
       context.setLineDash(dashPattern(mark));
       context.lineDashOffset = mark.phase || 0;
+    } else if (strokeStyle === 'dotted') {
+      const w = Math.max(1, ruleWidth(mark));
+      context.setLineDash([w * 0.35, w * 1.4]);
+      context.lineCap = 'round';
+      context.lineDashOffset = mark.phase || 0;
     }
-    if (live && !shapeKinds.has(mark.type)) {
+    const isShape = shapeKinds.has(mark.type);
+    if (live && !isShape) {
       context.beginPath();
       context.moveTo(points[0].x, points[0].y);
       if (points.length === 1) context.lineTo(points[0].x + 0.01, points[0].y);
@@ -873,12 +955,37 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
         );
       }
       context.stroke();
-    } else if (live) {
+    } else if (isShape) {
       const outline = pointsForShape(mark);
-      context.beginPath();
-      context.moveTo(outline[0].x, outline[0].y);
-      for (const point of outline.slice(1)) context.lineTo(point.x, point.y);
-      context.stroke();
+      if (outline.length) {
+        context.beginPath();
+        context.moveTo(outline[0].x, outline[0].y);
+        for (const point of outline.slice(1)) context.lineTo(point.x, point.y);
+        const closed = mark.type !== 'line' && mark.type !== 'arrow' && mark.type !== 'double_arrow';
+        if (closed && mark.fill) {
+          context.fillStyle = mark.fill;
+          context.fill();
+        }
+        context.stroke();
+        if (mark.type === 'arrow' || mark.type === 'double_arrow') {
+          const startPt = mark.pts[0];
+          const endPt = mark.pts.at(-1);
+          const head = arrowHead(startPt, endPt, Math.max(12, ruleWidth(mark) * 3));
+          context.beginPath();
+          context.moveTo(head[0].x, head[0].y);
+          context.lineTo(head[1].x, head[1].y);
+          context.lineTo(head[2].x, head[2].y);
+          context.stroke();
+          if (mark.type === 'double_arrow') {
+            const head2 = arrowHead(endPt, startPt, Math.max(12, ruleWidth(mark) * 3));
+            context.beginPath();
+            context.moveTo(head2[0].x, head2[0].y);
+            context.lineTo(head2[1].x, head2[1].y);
+            context.lineTo(head2[2].x, head2[2].y);
+            context.stroke();
+          }
+        }
+      }
     } else {
       context.stroke(markGeometry(mark).path);
     }
@@ -1143,6 +1250,11 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
         type: tool, color: tool === 'laser' ? '#ee3858' : brush.color, w: brush.width,
         dashed: tool !== 'laser' && brush.dashed, phase: 0, pts: [start],
       };
+      if (shapeKinds.has(tool)) {
+        mark.strokeStyle = brush.strokeStyle || (brush.dashed ? 'dashed' : 'solid');
+        mark.dashed = mark.strokeStyle === 'dashed';
+        if (brush.shapeFill) mark.fill = brush.shapeFill;
+      }
       if (tool === 'fountain') start.pressure = fountainPressure(event);
       if (tool === 'laser') {
         laser = { mark, stopped: 0 };
@@ -1595,10 +1707,12 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
       if (next !== 'select') selection = new Set();
       changed();
     },
-    setBrush({ color, width: size, dashed }) {
+    setBrush({ color, width: size, dashed, strokeStyle, shapeFill }) {
       if (typeof color === 'string') brush.color = color;
       if (Number.isFinite(size)) brush.width = clamp(size, 0.2, 60);
       if (typeof dashed === 'boolean') brush.dashed = dashed;
+      if (typeof strokeStyle === 'string') brush.strokeStyle = strokeStyle;
+      if (shapeFill === null || typeof shapeFill === 'string') brush.shapeFill = shapeFill;
     },
     setEraserSize(size) {
       if (Number.isFinite(size)) eraserSize = clamp(size, eraserSizes.min, eraserSizes.max);
