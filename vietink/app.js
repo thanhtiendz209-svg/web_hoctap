@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.6.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.6.2';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -218,8 +218,15 @@ function positionPanel() {
   const left = anchor.left + (anchor.width - panel.offsetWidth) / 2;
   const top = rect.bottom + 8;
   panel.style.left = `${Math.max(8, Math.min(left, innerWidth - panel.offsetWidth - 8))}px`;
-  panel.style.top = `${top}px`;
-  panel.style.setProperty('--panel-height', `calc(100dvh - ${top + 8}px - env(safe-area-inset-bottom))`);
+  if (button.hasAttribute('data-panel-up')) {
+    panel.style.top = 'auto';
+    panel.style.bottom = `${Math.max(8, innerHeight - rect.top + 8)}px`;
+    panel.style.setProperty('--panel-height', `calc(${Math.max(120, rect.top - 16)}px)`);
+  } else {
+    panel.style.bottom = 'auto';
+    panel.style.top = `${top}px`;
+    panel.style.setProperty('--panel-height', `calc(100dvh - ${top + 8}px - env(safe-area-inset-bottom))`);
+  }
 }
 
 for (const [buttonId, panelId, activateTool] of [
@@ -246,6 +253,8 @@ for (const [buttonId, panelId, activateTool] of [
 for (const button of all('[data-close-panel]')) button.onclick = () => closePanel(true);
 document.addEventListener('pointerdown', (event) => {
   if (openedPanel && !openedPanel.panel.contains(event.target) && !openedPanel.button.contains(event.target)) closePanel();
+  const menu = $('export-options');
+  if (menu && !menu.hidden && !event.target.closest('.download-menu')) closeExportMenu();
 });
 window.addEventListener('resize', positionPanel);
 document.querySelector('.ribbon').addEventListener('scroll', positionPanel);
@@ -338,8 +347,26 @@ $('title').onkeydown = (event) => { if (event.key === 'Enter') event.target.blur
 $('new').onclick = () => {
   if (confirm('Tạo ghi chú mới và thay thế ghi chú đang mở?')) editor.newNote();
 };
-$('export').onclick = () => editor.exportPng();
-$('export-pdf').onclick = () => editor.exportPdf().catch(err => alert(err.message || String(err)));
+function closeExportMenu() {
+  $('export-options').hidden = true;
+  $('export-menu').setAttribute('aria-expanded', 'false');
+}
+$('export-menu').onclick = (event) => {
+  event.stopPropagation();
+  const menu = $('export-options');
+  const open = menu.hidden;
+  closePanel();
+  menu.hidden = !open;
+  $('export-menu').setAttribute('aria-expanded', open ? 'true' : 'false');
+};
+$('export').onclick = () => {
+  closeExportMenu();
+  editor.exportPng();
+};
+$('export-pdf').onclick = () => {
+  closeExportMenu();
+  editor.exportPdf().catch(err => alert(err.message || String(err)));
+};
 $('delete-selection').onclick = () => editor.deleteSelection();
 $('duplicate-selection').onclick = () => editor.duplicateSelection();
 $('page-prev').onclick = () => editor.goToPage(state.pageIndex - 1);
@@ -383,6 +410,11 @@ document.addEventListener('fullscreenchange', () => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    if (!$('export-options').hidden) {
+      closeExportMenu();
+      $('export-menu').focus();
+      return;
+    }
     if (openedPanel) closePanel(true);
     else editor.clearSelection();
     return;
