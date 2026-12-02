@@ -959,3 +959,27 @@ body.scrble .tool.icon-only {
 .eraser-cursor:not([hidden]) {
   pointer-events: none !important;
 }
+
+
+/* SVG inside tools must not steal taps */
+.tool svg,
+.tool svg * {
+  pointer-events: none !important;
+}
+.ribbon,
+.statusbar,
+.doc-sheet,
+.library-panel,
+.panel {
+  position: relative;
+  z-index: 100 !important;
+  pointer-events: auto !important;
+}
+.doc-sheet,
+.library-panel {
+  position: fixed !important;
+}
+.sheet-backdrop,
+.library-backdrop {
+  z-index: 90 !important;
+}

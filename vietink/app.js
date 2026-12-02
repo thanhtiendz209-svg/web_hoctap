@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.10.3';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.11.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -42,13 +42,184 @@ const $ = (id) => document.getElementById(id);
 
 function bindTap(el, handler) {
   if (!el) return;
-  // Click is the most reliable on mobile Chrome; avoid pointerup double-fire bugs.
-  el.addEventListener('click', (event) => {
+  const run = (event) => {
+    if (el.disabled) return;
+    handler(event);
+  };
+  // pointerdown responds immediately on phones; click alone is often swallowed
+  // when a nearby canvas uses setPointerCapture / touch-action: none.
+  el.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (event.target !== el && !el.contains(event.target)) return;
     event.preventDefault();
     event.stopPropagation();
-    handler(event);
+    run(event);
+  });
+  el.addEventListener('click', (event) => {
+    // Keyboard / accessibility activation
+    if (event.detail === 0) run(event);
   });
 }
+
+/** Wire every toolbar/dock control via delegation so SVG hits still work. */
+function wireChromeClicks() {
+  const map = new Map();
+  const register = (id, fn) => { const el = $(id); if (el) map.set(el, fn); };
+
+  register('undo', () => editor.undo());
+  register('redo', () => editor.redo());
+  register('more-redo', () => { editor.redo(); closePanel(true); });
+  register('zoom-out', () => editor.zoomBy(1 / 1.2));
+  register('zoom-in', () => editor.zoomBy(1.2));
+  register('zoom-fit', () => editor.fit());
+  register('page-prev', () => editor.goToPage(state.pageIndex - 1));
+  register('page-next', () => editor.goToPage(state.pageIndex + 1));
+  register('page-add', () => editor.addPage(true));
+  register('page-delete', () => {
+    if (state.pageCount <= 1) return;
+    if (confirm('Xóa trang hiện tại?')) editor.deletePage();
+  });
+  register('library-toggle', () => {
+    if ($('library-panel').hidden) openLibrary();
+    else closeLibrary();
+  });
+  register('doc-menu', () => {
+    if ($('doc-sheet').hidden) openDocSheet();
+    else closeDocSheet();
+  });
+  register('toolbar-collapse', () => {
+    const ribbon = document.querySelector('.ribbon');
+    const collapsed = ribbon.classList.toggle('toolbar-collapsed');
+    $('toolbar-collapse').setAttribute('aria-pressed', collapsed ? 'true' : 'false');
+  });
+  register('new', () => editor.newNote(state?.notebookId));
+  register('export-pdf', () => editor.exportPdf().catch(err => alert(err.message || String(err))));
+  register('insert-image', () => $('image-input').click());
+  register('import-pdf', () => $('pdf-input').click());
+  register('fullscreen', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch (_) {}
+  });
+  register('bg-adjust', () => activate('bg'));
+  register('bg-stretch', () => activate('bg-stretch'));
+  register('bg-reset', () => editor.setBackgroundTransform());
+  register('bg-clear', () => {
+    if (confirm('Gỡ nền PDF trang hiện tại?')) editor.clearBackground();
+  });
+  register('delete-selection', () => editor.deleteSelection());
+  register('duplicate-selection', () => editor.duplicateSelection());
+  register('doc-close', () => closeDocSheet());
+  register('library-close', () => closeLibrary());
+
+  const onChromePointer = (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const btn = event.target.closest('button, [data-mode], [data-nib], [data-shape], [data-fill], [data-eraser-size], [data-color], [data-close-panel]');
+    if (!btn) return;
+    // Let range inputs / selects work normally
+    if (event.target.closest('input, select, textarea, label.dash')) return;
+
+    // Mode tools
+    if (btn.hasAttribute('data-mode') || btn.id === 'pen') {
+      event.preventDefault();
+      event.stopPropagation();
+      activate(btn.id === 'pen' ? nib : btn.dataset.mode);
+      closePanel(true);
+      return;
+    }
+    if (btn.hasAttribute('data-nib')) {
+      event.preventDefault();
+      event.stopPropagation();
+      nib = btn.dataset.nib;
+      activate(nib);
+      savePreferences();
+      return;
+    }
+    if (btn.hasAttribute('data-shape')) {
+      event.preventDefault();
+      event.stopPropagation();
+      shape = btn.dataset.shape;
+      if (btn.dataset.stroke) shapeStroke = btn.dataset.stroke;
+      for (const cell of all('.shape-cell')) cell.setAttribute('aria-pressed', cell === btn);
+      applyShapeStyle();
+      activate(shape);
+      return;
+    }
+    if (btn.hasAttribute('data-fill')) {
+      event.preventDefault();
+      event.stopPropagation();
+      shapeFillMode = btn.dataset.fill;
+      if (shapeFillMode === 'custom') {
+        const input = $('shape-fill-color');
+        input.hidden = false;
+        input.click();
+      }
+      applyShapeStyle();
+      if (Object.hasOwn(shapeNames, mode)) activate(shape);
+      return;
+    }
+    if (btn.hasAttribute('data-eraser-size')) {
+      event.preventDefault();
+      event.stopPropagation();
+      updateEraserSize(Number(btn.dataset.eraserSize));
+      return;
+    }
+    if (btn.hasAttribute('data-color')) {
+      event.preventDefault();
+      event.stopPropagation();
+      setColor(btn.dataset.color);
+      return;
+    }
+    if (btn.hasAttribute('data-close-panel')) {
+      event.preventDefault();
+      event.stopPropagation();
+      closePanel(true);
+      return;
+    }
+
+    // Panel toggles
+    if (btn.id === 'brush-options' || btn.id === 'eraser-options' || btn.id === 'shape-options' || btn.id === 'more-options') {
+      event.preventDefault();
+      event.stopPropagation();
+      const panelId = btn.getAttribute('aria-controls');
+      const panel = $(panelId);
+      const wasOpen = openedPanel?.button === btn;
+      closePanel();
+      if (wasOpen) return;
+      if (btn.id === 'brush-options') activate(nib);
+      if (btn.id === 'eraser-options') activate('eraser');
+      openedPanel = { button: btn, panel };
+      panel.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      positionPanel();
+      return;
+    }
+
+    const fn = map.get(btn);
+    if (fn) {
+      event.preventDefault();
+      event.stopPropagation();
+      fn(event);
+    }
+  };
+
+  for (const root of [document.querySelector('.ribbon'), document.querySelector('.statusbar'), $('doc-sheet'), $('library-panel'), $('brush-panel'), $('eraser-panel'), $('shape-panel'), $('more-panel'), $('bg-strip'), $('selection-strip')]) {
+    if (!root) continue;
+    root.addEventListener('pointerdown', onChromePointer, true);
+  }
+  // Backdrop closes sheets
+  const bd = $('sheet-backdrop');
+  if (bd) {
+    bd.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      closeDocSheet();
+      closePanel();
+      closeLibrary();
+    });
+  }
+}
+
 
 const all = (selector) => [...document.querySelectorAll(selector)];
 for (const host of all('[data-icon]')) host.insertAdjacentHTML('afterbegin', icon(host.dataset.icon));
@@ -739,7 +910,7 @@ function forceChromeInteractive() {
 }
 forceChromeInteractive();
 window.addEventListener('pageshow', forceChromeInteractive);
-
+wireChromeClicks();
 
 activate(nib);
 renderState(editor.getState());
