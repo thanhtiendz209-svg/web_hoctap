@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.10.1';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.10.3';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -39,6 +39,17 @@ function icon(name) {
 }
 
 const $ = (id) => document.getElementById(id);
+
+function bindTap(el, handler) {
+  if (!el) return;
+  // Click is the most reliable on mobile Chrome; avoid pointerup double-fire bugs.
+  el.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    handler(event);
+  });
+}
+
 const all = (selector) => [...document.querySelectorAll(selector)];
 for (const host of all('[data-icon]')) host.insertAdjacentHTML('afterbegin', icon(host.dataset.icon));
 
@@ -159,12 +170,15 @@ function activate(next) {
   const shapeButton = $('shape-options');
   const shapeActive = Object.hasOwn(shapeNames, mode);
   shapeButton.setAttribute('aria-pressed', shapeActive);
-  shapeButton.querySelector('svg').outerHTML = icon(shapeActive ? shape : 'shapes');
+  const shapeSvg = shapeButton.querySelector('svg');
+  if (shapeSvg) shapeSvg.outerHTML = icon(shapeActive ? shape : 'shapes');
   const more = $('more-options');
   const actionIcon = mode === 'pan' ? 'hand' : mode === 'laser' ? 'laser' : 'more';
-  more.querySelector('svg').outerHTML = icon(actionIcon);
-  more.querySelector('span').textContent = mode === 'pan' ? 'Cuộn' : mode === 'laser' ? 'Laser' : 'Thêm';
-  more.setAttribute('aria-pressed', actionIcon !== 'more');
+  const moreSvg = more?.querySelector('svg');
+  if (moreSvg) moreSvg.outerHTML = icon(actionIcon);
+  const moreLabel = more?.querySelector('span');
+  if (moreLabel) moreLabel.textContent = mode === 'pan' ? 'Cuộn' : mode === 'laser' ? 'Laser' : 'Thêm';
+  if (more) more.setAttribute('aria-pressed', actionIcon !== 'more');
   updateBrush();
   if (Object.hasOwn(shapeNames, next)) applyShapeStyle();
 }
@@ -172,7 +186,8 @@ function activate(next) {
 function updateBrush() {
   const brush = brushes[nib];
   const penButton = $('pen');
-  penButton.querySelector('svg').outerHTML = icon(nib);
+  const penSvg = penButton.querySelector('svg');
+  if (penSvg) penSvg.outerHTML = icon(nib);
   penButton.title = `${nibNames[nib]} (B)`;
   penButton.setAttribute('aria-label', nibNames[nib]);
   penButton.style.setProperty('--brush-color', brush.color);
@@ -243,7 +258,7 @@ function positionPanel() {
   const { button, panel } = openedPanel;
   const narrow = window.innerWidth < 720;
   document.body.classList.toggle('sheet-open', narrow);
-  $('sheet-backdrop').hidden = !narrow;
+  const bd3 = $('sheet-backdrop'); if (bd3) { bd3.hidden = !narrow; bd3.style.pointerEvents = narrow ? 'auto' : 'none'; }
   if (narrow) {
     panel.style.left = '0';
     panel.style.right = '0';
@@ -279,7 +294,7 @@ for (const [buttonId, panelId, activateTool] of [
 ]) {
   const button = $(buttonId);
   const panel = $(panelId);
-  button.onclick = () => {
+  bindTap(button, () => {
     const wasOpen = openedPanel?.button === button;
     closePanel();
     if (wasOpen) return;
@@ -289,21 +304,25 @@ for (const [buttonId, panelId, activateTool] of [
     button.setAttribute('aria-expanded', 'true');
     positionPanel();
     panel.tabIndex = -1;
-    panel.focus({ preventScroll: true });
-  };
+    try { panel.focus({ preventScroll: true }); } catch (_) {}
+  });
 }
 for (const button of all('[data-close-panel]')) button.onclick = () => closePanel(true);
 document.addEventListener('pointerdown', (event) => {
-  if (openedPanel && !openedPanel.panel.contains(event.target) && !openedPanel.button.contains(event.target)) closePanel();
-});
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  // Never treat toolbar / dock presses as "outside"
+  if (target.closest('.ribbon, .statusbar, .doc-sheet, .library-panel, .panel')) return;
+  if (openedPanel && !openedPanel.panel.contains(target) && !openedPanel.button.contains(target)) closePanel();
+}, true);
 window.addEventListener('resize', positionPanel);
 document.querySelector('.ribbon').addEventListener('scroll', positionPanel);
 
 for (const button of all('[data-mode]')) {
-  button.onclick = () => {
+  bindTap(button, () => {
     activate(button.id === 'pen' ? nib : button.dataset.mode);
     closePanel(true);
-  };
+  });
 }
 for (const button of all('[data-nib]')) {
   button.onclick = () => {
@@ -417,8 +436,8 @@ canvas.addEventListener('pointerup', (event) => {
   if (event.pointerType !== 'mouse') eraserCursor.hidden = true;
 });
 
-$('undo').onclick = () => editor.undo();
-$('redo').onclick = () => editor.redo();
+bindTap($('undo'), () => editor.undo());
+bindTap($('redo'), () => editor.redo());
 $('more-redo').onclick = () => {
   editor.redo();
   closePanel(true);
@@ -456,7 +475,7 @@ $('image-input').onchange = async (event) => {
 };
 $('zoom-out').onclick = () => editor.zoomBy(1 / 1.2);
 $('zoom-in').onclick = () => editor.zoomBy(1.2);
-$('zoom-fit').onclick = () => editor.fit();
+bindTap($('zoom-fit'), () => editor.fit());
 $('fullscreen').hidden = !document.fullscreenEnabled;
 $('fullscreen').onclick = async () => {
   try {
@@ -618,10 +637,10 @@ function closeLibrary() {
   if (backdrop) backdrop.hidden = true;
 }
 
-$('library-toggle').onclick = () => {
+bindTap($('library-toggle'), () => {
   if ($('library-panel').hidden) openLibrary();
   else closeLibrary();
-};
+});
 $('library-close').onclick = closeLibrary;
 $('notebook-add').onclick = () => {
   const name = prompt('Tên sổ tay mới', 'Sổ mới');
@@ -658,18 +677,18 @@ function openDocSheet() {
   closePanel();
   closeLibrary();
   $('doc-sheet').hidden = false;
-  $('sheet-backdrop').hidden = false;
+  const bd = $('sheet-backdrop'); if (bd) { bd.hidden = false; bd.style.pointerEvents = 'auto'; }
   $('doc-menu').setAttribute('aria-expanded', 'true');
 }
 function closeDocSheet() {
   $('doc-sheet').hidden = true;
-  $('sheet-backdrop').hidden = true;
+  const bd2 = $('sheet-backdrop'); if (bd2) { bd2.hidden = true; bd2.style.pointerEvents = 'none'; }
   $('doc-menu').setAttribute('aria-expanded', 'false');
 }
-$('doc-menu').onclick = () => {
+bindTap($('doc-menu'), () => {
   if ($('doc-sheet').hidden) openDocSheet();
   else closeDocSheet();
-};
+});
 $('doc-close').onclick = closeDocSheet;
 $('sheet-backdrop').onclick = () => {
   closeDocSheet();
@@ -690,6 +709,37 @@ if (palm) {
     canvas.dataset.palm = palm.checked ? '1' : '0';
   };
 }
+
+
+// Ensure no leftover overlay blocks taps after load / bfcache
+function forceChromeInteractive() {
+  for (const id of ['sheet-backdrop', 'library-backdrop', 'doc-sheet', 'library-panel', 'brush-panel', 'eraser-panel', 'shape-panel', 'more-panel', 'selection-strip', 'bg-strip']) {
+    const el = $(id);
+    if (el) {
+      el.hidden = true;
+      el.style.pointerEvents = 'none';
+    }
+  }
+  document.body.classList.remove('sheet-open');
+  if (eraserCursor) {
+    eraserCursor.hidden = true;
+    eraserCursor.style.width = '';
+    eraserCursor.style.height = '';
+    eraserCursor.style.transform = '';
+  }
+  document.querySelectorAll('.tool[aria-expanded="true"]').forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+  openedPanel = null;
+  // Restore chrome hit-testing
+  for (const sel of ['.ribbon', '.statusbar', '.toolbar', '.view-actions']) {
+    document.querySelectorAll(sel).forEach((node) => {
+      node.style.pointerEvents = 'auto';
+      node.style.zIndex = '100';
+    });
+  }
+}
+forceChromeInteractive();
+window.addEventListener('pageshow', forceChromeInteractive);
+
 
 activate(nib);
 renderState(editor.getState());
