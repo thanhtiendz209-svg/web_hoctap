@@ -804,28 +804,81 @@ body.scrble #stage {
 }
 
 
-/* Doc options sheet + dock */
-.sheet-backdrop {
+/* ---- Sheets, stacking, mobile bottom panels ---- */
+.sheet-backdrop,
+.library-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 8;
+  z-index: 80;
   border: 0;
-  background: #0f172a40;
+  margin: 0;
+  padding: 0;
+  background: #0f172a55;
 }
+.sheet-backdrop[hidden],
+.library-backdrop[hidden] {
+  display: none !important;
+}
+
+.ribbon {
+  position: relative;
+  z-index: 50;
+  pointer-events: auto;
+}
+.statusbar {
+  position: relative;
+  z-index: 50;
+  pointer-events: auto;
+}
+#stage {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+.tool svg,
+.tool svg *,
+.shape-cell svg {
+  pointer-events: none;
+}
+
+/* Floating tool panels (brush / eraser / shapes / more) */
+.panel {
+  position: absolute;
+  z-index: 90;
+  pointer-events: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: 0 18px 40px #0f172a22;
+  max-height: min(70dvh, 32rem);
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Doc options bottom sheet */
 .doc-sheet {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 9;
-  max-height: min(72dvh, 34rem);
+  z-index: 95;
+  max-height: min(78dvh, 36rem);
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
   background: #fff;
-  border-radius: 1rem 1rem 0 0;
+  border-radius: 1.1rem 1.1rem 0 0;
   border: 1px solid var(--line);
   box-shadow: 0 -12px 40px #0f172a22;
-  padding: .85rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  padding: .85rem 1rem calc(1.1rem + env(safe-area-inset-bottom));
+  pointer-events: auto;
 }
+.doc-sheet[hidden],
+.panel[hidden],
+.library-panel[hidden] {
+  display: none !important;
+}
+
 .doc-row {
   display: flex;
   align-items: center;
@@ -843,15 +896,46 @@ body.scrble #stage {
   width: auto;
   border: 1px solid var(--line);
   background: #fff;
+  border-radius: .65rem;
+  padding: .45rem .65rem;
 }
-.doc-action {
-  width: 100%;
-  justify-content: flex-start;
-  height: 2.7rem;
-  margin-top: .25rem;
-  border: 1px solid var(--line);
-  background: var(--chrome);
+.doc-row.palm-row {
+  margin-top: .85rem;
+  padding-top: .65rem;
+  border-top: 1px solid var(--line);
 }
+
+/* Doc actions: full-width list rows (never circular toolbar pills) */
+.doc-sheet .doc-action,
+.doc-sheet button.doc-action.tool {
+  display: flex !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 2.85rem !important;
+  min-height: 2.85rem !important;
+  margin: .28rem 0 0 !important;
+  padding: 0 .85rem !important;
+  border-radius: .75rem !important;
+  border: 1px solid var(--line) !important;
+  background: #f7f8f9 !important;
+  color: #111827 !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  gap: .65rem !important;
+  font-size: .92rem !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+.doc-sheet .doc-action svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: none;
+}
+.doc-sheet .doc-action[hidden] {
+  display: none !important;
+}
+
 .save-dot {
   width: .55rem;
   height: .55rem;
@@ -861,6 +945,7 @@ body.scrble #stage {
 }
 .save-dot[data-state="saving"] { background: #f59e0b; }
 .save-dot[data-state="error"] { background: #dc2626; }
+
 .view-actions.dock {
   width: 100%;
   justify-content: space-between;
@@ -868,6 +953,75 @@ body.scrble #stage {
   flex-wrap: nowrap;
   overflow-x: auto;
 }
+
+.library-panel {
+  position: fixed;
+  z-index: 95;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: min(20rem, 88vw);
+  background: #fff;
+  border-right: 1px solid var(--line);
+  box-shadow: 8px 0 28px #0f172a14;
+  pointer-events: auto;
+}
+
+/* When any sheet/panel is open on phone: hide dock so it cannot overlap */
+body.sheet-open .statusbar {
+  visibility: hidden;
+  pointer-events: none;
+}
+body.sheet-open .ribbon {
+  z-index: 50;
+}
+
+/* Mobile: panels become bottom sheets above the dock */
+@media (max-width: 720px) {
+  .panel {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: min(62dvh, 28rem);
+    border-radius: 1.1rem 1.1rem 0 0;
+    transform: none !important;
+    z-index: 90;
+    padding: .85rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  }
+  .shape-sheet {
+    max-height: min(70dvh, 32rem);
+  }
+  .shape-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .nib-types {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .35rem;
+  }
+  .nib-types .nib-type {
+    min-height: 3.1rem;
+    flex-direction: column;
+    gap: .2rem;
+    font-size: .72rem;
+    padding: .35rem .2rem;
+  }
+  .eraser-presets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .4rem;
+  }
+  .eraser-presets .tool {
+    height: 2.6rem;
+    border-radius: .7rem;
+  }
+  .tool {
+    touch-action: manipulation;
+  }
+}
+
 .ribbon.toolbar-collapsed .toolbar .tool-group:not(.history) {
   display: none;
 }
@@ -878,68 +1032,12 @@ body.scrble #stage {
   transform: rotate(180deg);
 }
 
-/* ---- Stacking & hit testing (clean) ---- */
-.ribbon,
-.statusbar {
-  position: relative;
-  z-index: 60;
-  pointer-events: auto;
-}
-.toolbar,
-.view-actions,
-.tool {
-  pointer-events: auto;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: rgba(15, 23, 42, 0.12);
-}
-.tool svg,
-.tool svg *,
-.shape-cell svg {
-  pointer-events: none;
-}
-#stage {
-  position: relative;
-  z-index: 1;
-  overflow: hidden;
-  min-height: 0;
-}
-#paper-canvas {
-  touch-action: none;
-}
-.panel {
-  position: absolute;
-  z-index: 40;
-  pointer-events: auto;
-}
-.doc-sheet,
-.library-panel {
-  position: fixed;
-  z-index: 50;
-  pointer-events: auto;
-}
-.sheet-backdrop,
-.library-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  border: 0;
-  background: #0f172a40;
-}
-.sheet-backdrop[hidden],
-.library-backdrop[hidden],
-.panel[hidden],
-.doc-sheet[hidden],
-.library-panel[hidden],
-.bg-strip[hidden],
-.selection-strip[hidden],
-.eraser-cursor[hidden] {
-  display: none !important;
-}
 .eraser-cursor {
   pointer-events: none !important;
   z-index: 2;
 }
-.tool {
-  min-width: 44px;
-  min-height: 44px;
+.eraser-cursor[hidden],
+.bg-strip[hidden],
+.selection-strip[hidden] {
+  display: none !important;
 }

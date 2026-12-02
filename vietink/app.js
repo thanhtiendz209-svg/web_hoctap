@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.12.2';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.13.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -284,9 +284,13 @@ function closePanel(restoreFocus = false) {
   button.setAttribute('aria-expanded', 'false');
   if (restoreFocus) button.focus();
   openedPanel = null;
-  document.body.classList.remove('sheet-open');
-  const backdrop = $('sheet-backdrop');
-  if (backdrop) backdrop.hidden = true;
+  const docOpen = $('doc-sheet') && !$('doc-sheet').hidden;
+  const libOpen = $('library-panel') && !$('library-panel').hidden;
+  if (!docOpen && !libOpen) {
+    document.body.classList.remove('sheet-open');
+    const backdrop = $('sheet-backdrop');
+    if (backdrop) { backdrop.hidden = true; backdrop.style.pointerEvents = 'none'; }
+  }
 }
 
 function positionPanel() {
@@ -653,6 +657,7 @@ function renderLibraryTree(library) {
 
 function openLibrary() {
   closePanel();
+  closeDocSheet();
   $('library-panel').hidden = false;
   $('library-panel').style.pointerEvents = 'auto';
   $('library-toggle').setAttribute('aria-expanded', 'true');
@@ -665,14 +670,17 @@ function openLibrary() {
     backdrop.onclick = closeLibrary;
     document.body.append(backdrop);
   }
-  $('library-backdrop').hidden = false;
+  const lb = $('library-backdrop');
+  if (lb) { lb.hidden = false; lb.style.pointerEvents = 'auto'; }
+  document.body.classList.add('sheet-open');
 }
 
 function closeLibrary() {
   $('library-panel').hidden = true;
   $('library-toggle').setAttribute('aria-expanded', 'false');
   const backdrop = $('library-backdrop');
-  if (backdrop) backdrop.hidden = true;
+  if (backdrop) { backdrop.hidden = true; backdrop.style.pointerEvents = 'none'; }
+  if ($('doc-sheet')?.hidden !== false) document.body.classList.remove('sheet-open');
 }
 
 $('library-toggle').onclick = () => {
@@ -716,12 +724,16 @@ function openDocSheet() {
   closeLibrary();
   $('doc-sheet').hidden = false;
   $('doc-sheet').style.pointerEvents = 'auto';
-  const bd = $('sheet-backdrop'); if (bd) { bd.hidden = false; bd.style.pointerEvents = 'auto'; }
+  const bd = $('sheet-backdrop');
+  if (bd) { bd.hidden = false; bd.style.pointerEvents = 'auto'; }
+  document.body.classList.add('sheet-open');
   $('doc-menu').setAttribute('aria-expanded', 'true');
 }
 function closeDocSheet() {
   $('doc-sheet').hidden = true;
-  const bd2 = $('sheet-backdrop'); if (bd2) { bd2.hidden = true; bd2.style.pointerEvents = 'none'; }
+  const bd = $('sheet-backdrop');
+  if (bd) { bd.hidden = true; bd.style.pointerEvents = 'none'; }
+  document.body.classList.remove('sheet-open');
   $('doc-menu').setAttribute('aria-expanded', 'false');
 }
 $('doc-menu').onclick = () => {
