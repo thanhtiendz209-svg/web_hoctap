@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.12.1';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.12.2';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -86,6 +86,8 @@ const brushes = {
 const preferenceKey = 'ink-study-tools-v1';
 let mode = 'pen';
 let nib = 'pen';
+let recentColors = [];
+let palmRejection = false;
 let eraserSize = eraserSizes.initial;
 let shape = 'line';
 let openedPanel = null;
@@ -215,6 +217,10 @@ function updateBrush() {
 
 function setColor(color) {
   brushes[nib].color = color;
+  if (/^#[0-9a-fA-F]{6}$/.test(color)) {
+    recentColors = [color, ...recentColors.filter((c) => c.toLowerCase() !== color.toLowerCase())].slice(0, 6);
+    renderRecent();
+  }
   activate(Object.hasOwn(shapeNames, mode) ? mode : nib);
   savePreferences();
 }
@@ -230,6 +236,30 @@ function addSwatches(container, palette) {
     button.setAttribute('aria-label', label);
     button.onclick = () => setColor(color);
     container.append(button);
+  }
+}
+
+
+function renderRecent() {
+  const host = $('recent-swatches');
+  const wrap = $('recent-colors');
+  if (!host || !wrap) return;
+  host.textContent = '';
+  if (!recentColors.length) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  for (const color of recentColors) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'swatch';
+    button.style.setProperty('--ink', color);
+    button.dataset.color = color;
+    button.title = color;
+    button.setAttribute('aria-label', color);
+    button.onclick = () => setColor(color);
+    host.append(button);
   }
 }
 
