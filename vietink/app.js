@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.10.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.10.1';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -413,8 +413,6 @@ for (const name of ['pointerdown', 'pointermove']) {
 for (const name of ['pointerleave', 'pointercancel']) {
   canvas.addEventListener(name, () => { eraserCursor.hidden = true; });
 }
-canvas.addEventLis { eraserCursor.hidden = true; });
-}
 canvas.addEventListener('pointerup', (event) => {
   if (event.pointerType !== 'mouse') eraserCursor.hidden = true;
 });
@@ -653,4 +651,45 @@ $('bg-adjust').onclick = () => activate('bg');
 $('bg-stretch').onclick = () => activate('bg-stretch');
 $('bg-reset').onclick = () => editor.setBackgroundTransform();
 $('bg-clear').onclick = () => {
-  if (confirm('Gỡ nền PDF trang hiện tại?')) editor.clearBackground
+  if (confirm('Gỡ nền PDF trang hiện tại?')) editor.clearBackground();
+};
+
+function openDocSheet() {
+  closePanel();
+  closeLibrary();
+  $('doc-sheet').hidden = false;
+  $('sheet-backdrop').hidden = false;
+  $('doc-menu').setAttribute('aria-expanded', 'true');
+}
+function closeDocSheet() {
+  $('doc-sheet').hidden = true;
+  $('sheet-backdrop').hidden = true;
+  $('doc-menu').setAttribute('aria-expanded', 'false');
+}
+$('doc-menu').onclick = () => {
+  if ($('doc-sheet').hidden) openDocSheet();
+  else closeDocSheet();
+};
+$('doc-close').onclick = closeDocSheet;
+$('sheet-backdrop').onclick = () => {
+  closeDocSheet();
+  closePanel();
+  closeLibrary();
+};
+
+$('toolbar-collapse').onclick = () => {
+  const ribbon = document.querySelector('.ribbon');
+  const collapsed = ribbon.classList.toggle('toolbar-collapsed');
+  $('toolbar-collapse').setAttribute('aria-pressed', collapsed ? 'true' : 'false');
+};
+
+const palm = $('palm-reject');
+if (palm) {
+  palm.onchange = () => {
+    try { editor.setPalmRejection?.(palm.checked); } catch (_) {}
+    canvas.dataset.palm = palm.checked ? '1' : '0';
+  };
+}
+
+activate(nib);
+renderState(editor.getState());

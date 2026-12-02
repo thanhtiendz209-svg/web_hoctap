@@ -802,3 +802,78 @@ body.scrble #stage {
     justify-content: flex-start;
   }
 }
+
+
+/* Doc options sheet + dock */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  border: 0;
+  background: #0f172a40;
+}
+.doc-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9;
+  max-height: min(72dvh, 34rem);
+  overflow: auto;
+  background: #fff;
+  border-radius: 1rem 1rem 0 0;
+  border: 1px solid var(--line);
+  box-shadow: 0 -12px 40px #0f172a22;
+  padding: .85rem 1rem calc(1rem + env(safe-area-inset-bottom));
+}
+.doc-row {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin: .55rem 0;
+  font-size: .9rem;
+}
+.doc-row > span:first-child {
+  min-width: 3rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.doc-row .note-title {
+  flex: 1;
+  width: auto;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.doc-action {
+  width: 100%;
+  justify-content: flex-start;
+  height: 2.7rem;
+  margin-top: .25rem;
+  border: 1px solid var(--line);
+  background: var(--chrome);
+}
+.save-dot {
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+  background: #16a34a;
+  flex: none;
+}
+.save-dot[data-state="saving"] { background: #f59e0b; }
+.save-dot[data-state="error"] { background: #dc2626; }
+.view-actions.dock {
+  width: 100%;
+  justify-content: space-between;
+  gap: .2rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.ribbon.toolbar-collapsed .toolbar .tool-group:not(.history) {
+  display: none;
+}
+.ribbon.toolbar-collapsed .toolbar {
+  justify-content: flex-start;
+}
+#toolbar-collapse[aria-pressed="true"] {
+  transform: rotate(180deg);
+}
