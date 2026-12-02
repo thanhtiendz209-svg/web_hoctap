@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.9.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.10.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -24,6 +24,8 @@ const icons = {
   ellipse: '<ellipse cx="12" cy="12" rx="8" ry="6"/>',
   trash: '<path d="M4 7h16m-10 4v6m4-6v6M7 7l1 13h8l1-13M9 7V4h6v3"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  notebook: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v18H6.5A2.5 2.5 0 0 1 4 18.5zM12 3h5.5A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5H12"/>',
+  move: '<path d="M12 3v18M3 12h18m-3-3 3 3-3 3M9 6l3-3 3 3m0 12-3 3-3-3"/>',
   duplicate: '<rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M5 15V5.5A1.5 1.5 0 0 1 6.5 4H16"/>',
   image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="1.8"/><path d="m21 16-4.5-4.5L9 19"/>',
   page: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/>',
@@ -52,9 +54,9 @@ let shapeFillMode = 'none'; // none | pen | custom
 let shapeFillColor = '#c7d7ea';
 
 const colors = [
-  ['#20334b', 'Xanh đen'], ['#186b5f', 'Xanh ngọc'], ['#276cc2', 'Xanh lam'],
+  ['#1e3a8a', 'Navy'], ['#186b5f', 'Xanh ngọc'], ['#276cc2', 'Xanh lam'],
   ['#8255b0', 'Tím'], ['#da5760', 'Đỏ hồng'], ['#f0b941', 'Vàng'],
-  ['#171a20', 'Đen'], ['#697884', 'Xám'],
+  ['#111111', 'Đen'], ['#697884', 'Xám'],
   ['#a2aeb9', 'Bạc'], ['#ffffff', 'Trắng'], ['#24a1b9', 'Xanh lơ'],
   ['#78a64d', 'Xanh lá'], ['#e28046', 'Cam'], ['#c25592', 'Hồng'], ['#805f50', 'Nâu'],
 ];
@@ -86,13 +88,17 @@ try {
     if (Number.isFinite(saved?.width)) brush.width = Math.min(20, Math.max(1, saved.width));
     if (typeof saved?.dashed === 'boolean') brush.dashed = saved.dashed;
   }
+  if (Array.isArray(preferences?.recentColors)) {
+    recentColors = preferences.recentColors.filter(color => /^#[0-9a-f]{6}$/i.test(color)).slice(0, 6);
+  }
+  if (typeof preferences?.palmRejection === 'boolean') palmRejection = preferences.palmRejection;
 } catch {
   // The drawing tools are still usable when local storage is unavailable.
 }
 
 function savePreferences() {
   try {
-    localStorage.setItem(preferenceKey, JSON.stringify({ nib, brushes, eraserSize }));
+    localStorage.setItem(preferenceKey, JSON.stringify({ nib, brushes, eraserSize, recentColors, palmRejection }));
   } catch {
     // A storage restriction should not prevent the user from drawing.
   }
@@ -102,7 +108,8 @@ function renderState(next) {
   state = next;
   if (document.activeElement !== $('title')) $('title').value = next.title;
   $('paper').value = next.paper;
-  $('zoom-fit').textContent = `${Math.round(next.zoom * 100)}%`;
+  $('zoom-fit').title = `Vừa trang · đang ${Math.round(next.zoom * 100)}%`;
+  $('zoom-fit').setAttribute('aria-label', $('zoom-fit').title);
   $('undo').disabled = !next.canUndo;
   $('redo').disabled = !next.canRedo;
   $('more-redo').disabled = !next.canRedo;
@@ -119,20 +126,18 @@ function renderState(next) {
   if (delPage) delPage.disabled = next.pageCount <= 1;
   const saveStatus = $('save-status');
   const message = next.saved
-    ? 'Đã lưu trên thiết bị'
-    : next.saveError ? 'Chưa lưu được' : 'Đang lưu…';
-  saveStatus.lastElementChild.textContent = message;
+    ? 'Đã lưu'
+    : next.saveError ? 'Chưa lưu được' : 'Đang lưu';
   saveStatus.title = message;
+  saveStatus.setAttribute('aria-label', message);
   saveStatus.dataset.state = next.saveError ? 'error' : next.saved ? 'saved' : 'saving';
   if (next.library) renderLibraryTree(next.library);
   const bgStrip = $('bg-strip');
   const bgBtn = $('bg-adjust');
   if (bgStrip) bgStrip.hidden = !next.hasBackground;
   if (bgBtn) bgBtn.hidden = !next.hasBackground;
-  const scaleY = $('bg-scale-y');
-  if (scaleY && next.hasBackground && document.activeElement !== scaleY) {
-    scaleY.value = String(next.bgScaleY || 1);
-  }
+  const stretch = $('bg-stretch');
+  if (stretch) stretch.setAttribute('aria-pressed', mode === 'bg-stretch');
 }
 
 const editor = createEditor(canvas, {
@@ -209,6 +214,7 @@ function addSwatches(container, palette) {
 
 addSwatches($('quick-colors'), colors.slice(0, 5));
 addSwatches($('swatches'), colors);
+renderRecent();
 const custom = document.createElement('label');
 custom.className = 'swatch custom-swatch';
 custom.style.setProperty('--ink', 'conic-gradient(#ef606e, #ffc652, #56c759, #3b81e0, #ae65d0, #ef606e)');
@@ -227,16 +233,33 @@ function closePanel(restoreFocus = false) {
   button.setAttribute('aria-expanded', 'false');
   if (restoreFocus) button.focus();
   openedPanel = null;
+  document.body.classList.remove('sheet-open');
+  const backdrop = $('sheet-backdrop');
+  if (backdrop) backdrop.hidden = true;
 }
 
 function positionPanel() {
   if (!openedPanel) return;
   const { button, panel } = openedPanel;
+  const narrow = window.innerWidth < 720;
+  document.body.classList.toggle('sheet-open', narrow);
+  $('sheet-backdrop').hidden = !narrow;
+  if (narrow) {
+    panel.style.left = '0';
+    panel.style.right = '0';
+    panel.style.top = 'auto';
+    panel.style.bottom = '0';
+    panel.style.width = '100%';
+    panel.style.setProperty('--panel-height', '40dvh');
+    return;
+  }
   const rect = button.getBoundingClientRect();
   const anchor = button.closest('.split-tool')?.getBoundingClientRect() ?? rect;
   const left = anchor.left + (anchor.width - panel.offsetWidth) / 2;
   const top = rect.bottom + 8;
   panel.style.left = `${Math.max(8, Math.min(left, innerWidth - panel.offsetWidth - 8))}px`;
+  panel.style.right = 'auto';
+  panel.style.width = '';
   if (button.hasAttribute('data-panel-up')) {
     panel.style.top = 'auto';
     panel.style.bottom = `${Math.max(8, innerHeight - rect.top + 8)}px`;
@@ -389,6 +412,8 @@ for (const name of ['pointerdown', 'pointermove']) {
 }
 for (const name of ['pointerleave', 'pointercancel']) {
   canvas.addEventListener(name, () => { eraserCursor.hidden = true; });
+}
+canvas.addEventLis { eraserCursor.hidden = true; });
 }
 canvas.addEventListener('pointerup', (event) => {
   if (event.pointerType !== 'mouse') eraserCursor.hidden = true;
@@ -618,20 +643,14 @@ $('pdf-input').onchange = async (event) => {
   if (!file) return;
   try {
     const result = await editor.importPdfFile(file);
-    activate('bg');
-    alert(`Đã nạp ${result.pageCount} trang PDF làm nền. Kéo để di chuyển, giữ Shift và kéo dọc để giãn dòng viết.`);
+    activate('bg-stretch');
+    alert('Đã nạp PDF. Bấm Chèn dòng, đặt chuột hoặc tay vào chỗ cần tách rồi kéo xuống.');
   } catch (err) {
     alert(err.message || String(err));
   }
 };
 $('bg-adjust').onclick = () => activate('bg');
-$('bg-scale-y').oninput = (event) => {
-  editor.setBackgroundTransform({ scaleY: Number(event.target.value) });
-};
-$('bg-reset').onclick = () => editor.setBackgroundTransform({ scaleX: 1, scaleY: 1, x: 20, y: 20 });
+$('bg-stretch').onclick = () => activate('bg-stretch');
+$('bg-reset').onclick = () => editor.setBackgroundTransform();
 $('bg-clear').onclick = () => {
-  if (confirm('Gỡ nền PDF trang hiện tại?')) editor.clearBackground();
-};
-
-activate(nib);
-renderState(editor.getState());
+  if (confirm('Gỡ nền PDF trang hiện tại?')) editor.clearBackground

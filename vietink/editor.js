@@ -9,7 +9,7 @@ const shapeKinds = new Set([
 ]);
 
 const brushKinds = new Set(['pen', 'fountain', 'pencil', 'marker']);
-const tools = new Set([...brushKinds, ...shapeKinds, 'eraser', 'select', 'laser', 'pan', 'bg']);
+const tools = new Set([...brushKinds, ...shapeKinds, 'eraser', 'select', 'laser', 'pan', 'bg', 'bg-stretch']);
 const pointEpsilon = 1e-8;
 export const eraserSizes = Object.freeze({ min: 6, max: 72, initial: 24 });
 
@@ -35,6 +35,10 @@ function normalizeBg(bg) {
     scaleY: Number.isFinite(bg.scaleY) ? clamp(bg.scaleY, 0.15, 8) : (Number.isFinite(bg.scale) ? clamp(bg.scale, 0.15, 8) : 1),
     w: Number.isFinite(bg.w) ? bg.w : 0,
     h: Number.isFinite(bg.h) ? bg.h : 0,
+    gaps: Array.isArray(bg.gaps)
+      ? bg.gaps.filter(g => Number.isFinite(g?.at) && Number.isFinite(g?.amount) && g.amount > 0)
+        .map(g => ({ at: g.at, amount: g.amount }))
+      : [],
   };
 }
 
@@ -872,22 +876,75 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
     return result;
   }
 
+  function paintBackground(context, bg) {
+    const img = getImage(bg.src);
+    if (!(img.complete && img.naturalWidth)) {
+      img.onload = () => requestDraw();
+      return 0;
+    }
+    const scaleX = bg.scaleX || 1;
+    const scaleY = bg.scaleY || 1;
+    const fullW = (bg.w || img.naturalWidth) * scaleX;
+    const fullH = (bg.h || img.naturalHeight) * scaleY;
+    const gaps = [...(bg.gaps || [])].filter(g => g.amount > 0).sort((a, b) => a.at - b.at);
+    const x = bg.x || 0;
+    let src = 0;
+    let dest = bg.y || 0;
+    context.save();
+    for (const gap of gaps) {
+      const cut = clamp(gap.at, 0, fullH);
+      if (cut > src + 0.5) {
+        const slice = cut - src;
+        context.drawImage(
+          img,
+          0, (src / fullH) * img.naturalHeight,
+          img.naturalWidth, (slice / fullH) * img.naturalHeight,
+          x, dest, fullW, slice,
+        );
+        dest += slice;
+      }
+      dest += gap.amount;
+      src = cut;
+    }
+    if (fullH > src + 0.5) {
+      const slice = fullH - src;
+      context.drawImage(
+        img,
+        0, (src / fullH) * img.naturalHeight,
+        img.naturalWidth, (slice / fullH) * img.naturalHeight,
+        x, dest, fullW, slice,
+      );
+      dest += slice;
+    }
+    context.restore();
+    return dest;
+  }
+
+  function sourceYFromVisual(bg, visualY) {
+    const fullH = (bg.h || 1) * (bg.scaleY || 1);
+    const gaps = [...(bg.gaps || [])].filter(g => g.amount > 0).sort((a, b) => a.at - b.at);
+    let src = 0;
+    let dest = bg.y || 0;
+    for (const gap of gaps) {
+      const cut = clamp(gap.at, 0, fullH);
+      if (cut > src) {
+        const slice = cut - src;
+        if (visualY <= dest + slice) return clamp(src + (visualY - dest), 0, fullH);
+        dest += slice;
+      }
+      if (visualY <= dest + gap.amount) return cut;
+      dest += gap.amount;
+      src = cut;
+    }
+    return clamp(src + (visualY - dest), 0, fullH);
+  }
+
   function paintPaper(context, view) {
     context.fillStyle = '#fdfdff';
     context.fillRect(0, 0, paperWidth, page().height);
     const bg = page().bg;
     if (bg?.src) {
-      const img = getImage(bg.src);
-      if (img.complete && img.naturalWidth) {
-        const w = (bg.w || img.naturalWidth) * (bg.scaleX || 1);
-        const h = (bg.h || img.naturalHeight) * (bg.scaleY || 1);
-        context.save();
-        context.globalAlpha = 1;
-        context.drawImage(img, bg.x || 0, bg.y || 0, w, h);
-        context.restore();
-      } else {
-        img.onload = () => requestDraw();
-      }
+      paintBackground(context, bg);
     }
     const step = 28;
     const start = Math.max(0, Math.floor(view.top / step) * step);
@@ -1200,9 +1257,12 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
       if (gesture.kind === 'bg-pan') {
         bg = { ...src, x: src.x + delta.x, y: src.y + delta.y };
       } else {
-        const nextScaleY = clamp(((src.h || 1) * (src.scaleY || 1) + delta.y) / Math.max(1, src.h || 1), 0.15, 8);
-        bg = { ...src, scaleY: nextScaleY };
-        height = Math.max(height, (src.y || 0) + (src.h || 0) * nextScaleY + 200);
+        const cut = sourceYFromVisual(src, gesture.origin.y);
+        const amount = Math.max(0, delta.y);
+        const gaps = (src.gaps || []).filter(g => Math.abs(g.at - cut) > 8);
+        if (amount > 2) gaps.push({ at: cut, amount });
+        bg = { ...src, gaps };
+        height = Math.max(height, (src.y || 0) + (src.h || 0) * (src.scaleY || 1) + gaps.reduce((sum, g) => sum + g.amount, 0) + 200);
       }
       note = withPage(p => ({ ...p, bg, height }));
       requestDraw();
@@ -1280,11 +1340,11 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
       gesture = { ...base, kind: 'pan', start: point, camera: { ...camera } };
       return;
     }
-    if (tool === 'bg' && page().bg) {
+    if ((tool === 'bg' || tool === 'bg-stretch') && page().bg) {
       const bg = page().bg;
       gesture = {
         ...base,
-        kind: event.shiftKey ? 'bg-stretch' : 'bg-pan',
+        kind: tool === 'bg-stretch' ? 'bg-stretch' : 'bg-pan',
         start: point,
         origin: model(point),
         bg: { ...bg },
@@ -1715,15 +1775,7 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
 
   function setBackgroundTransform({ scaleX, scaleY, x, y } = {}) {
     if (!page().bg) return false;
-    commit(withPage(p => {
-      const bg = { ...p.bg };
-      if (Number.isFinite(scaleX)) bg.scaleX = clamp(scaleX, 0.15, 6);
-      if (Number.isFinite(scaleY)) bg.scaleY = clamp(scaleY, 0.15, 8);
-      if (Number.isFinite(x)) bg.x = x;
-      if (Number.isFinite(y)) bg.y = y;
-      const h = (bg.y || 0) + (bg.h || 0) * (bg.scaleY || 1) + 200;
-      return { ...p, bg, height: Math.max(p.height, h) };
-    }));
+    commit(withPage(p => ({ ...p, bg: { ...p.bg, scaleX: 1, scaleY: 1, x: 20, y: 20, gaps: [] }, height: Math.max(p.height, (p.bg.h || 0) + 220) })));
     return true;
   }
 
