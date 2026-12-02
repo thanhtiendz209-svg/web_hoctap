@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.11.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.12.1';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -39,186 +39,21 @@ function icon(name) {
 }
 
 const $ = (id) => document.getElementById(id);
+const on = (id, event, handler) => {
+  const el = $(id);
+  if (el) el.addEventListener(event, handler);
+};
+
 
 function bindTap(el, handler) {
   if (!el) return;
-  const run = (event) => {
+  el.addEventListener('click', (event) => {
     if (el.disabled) return;
     handler(event);
-  };
-  // pointerdown responds immediately on phones; click alone is often swallowed
-  // when a nearby canvas uses setPointerCapture / touch-action: none.
-  el.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
-    if (event.target !== el && !el.contains(event.target)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    run(event);
-  });
-  el.addEventListener('click', (event) => {
-    // Keyboard / accessibility activation
-    if (event.detail === 0) run(event);
   });
 }
 
 /** Wire every toolbar/dock control via delegation so SVG hits still work. */
-function wireChromeClicks() {
-  const map = new Map();
-  const register = (id, fn) => { const el = $(id); if (el) map.set(el, fn); };
-
-  register('undo', () => editor.undo());
-  register('redo', () => editor.redo());
-  register('more-redo', () => { editor.redo(); closePanel(true); });
-  register('zoom-out', () => editor.zoomBy(1 / 1.2));
-  register('zoom-in', () => editor.zoomBy(1.2));
-  register('zoom-fit', () => editor.fit());
-  register('page-prev', () => editor.goToPage(state.pageIndex - 1));
-  register('page-next', () => editor.goToPage(state.pageIndex + 1));
-  register('page-add', () => editor.addPage(true));
-  register('page-delete', () => {
-    if (state.pageCount <= 1) return;
-    if (confirm('Xóa trang hiện tại?')) editor.deletePage();
-  });
-  register('library-toggle', () => {
-    if ($('library-panel').hidden) openLibrary();
-    else closeLibrary();
-  });
-  register('doc-menu', () => {
-    if ($('doc-sheet').hidden) openDocSheet();
-    else closeDocSheet();
-  });
-  register('toolbar-collapse', () => {
-    const ribbon = document.querySelector('.ribbon');
-    const collapsed = ribbon.classList.toggle('toolbar-collapsed');
-    $('toolbar-collapse').setAttribute('aria-pressed', collapsed ? 'true' : 'false');
-  });
-  register('new', () => editor.newNote(state?.notebookId));
-  register('export-pdf', () => editor.exportPdf().catch(err => alert(err.message || String(err))));
-  register('insert-image', () => $('image-input').click());
-  register('import-pdf', () => $('pdf-input').click());
-  register('fullscreen', async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
-    } catch (_) {}
-  });
-  register('bg-adjust', () => activate('bg'));
-  register('bg-stretch', () => activate('bg-stretch'));
-  register('bg-reset', () => editor.setBackgroundTransform());
-  register('bg-clear', () => {
-    if (confirm('Gỡ nền PDF trang hiện tại?')) editor.clearBackground();
-  });
-  register('delete-selection', () => editor.deleteSelection());
-  register('duplicate-selection', () => editor.duplicateSelection());
-  register('doc-close', () => closeDocSheet());
-  register('library-close', () => closeLibrary());
-
-  const onChromePointer = (event) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
-    const btn = event.target.closest('button, [data-mode], [data-nib], [data-shape], [data-fill], [data-eraser-size], [data-color], [data-close-panel]');
-    if (!btn) return;
-    // Let range inputs / selects work normally
-    if (event.target.closest('input, select, textarea, label.dash')) return;
-
-    // Mode tools
-    if (btn.hasAttribute('data-mode') || btn.id === 'pen') {
-      event.preventDefault();
-      event.stopPropagation();
-      activate(btn.id === 'pen' ? nib : btn.dataset.mode);
-      closePanel(true);
-      return;
-    }
-    if (btn.hasAttribute('data-nib')) {
-      event.preventDefault();
-      event.stopPropagation();
-      nib = btn.dataset.nib;
-      activate(nib);
-      savePreferences();
-      return;
-    }
-    if (btn.hasAttribute('data-shape')) {
-      event.preventDefault();
-      event.stopPropagation();
-      shape = btn.dataset.shape;
-      if (btn.dataset.stroke) shapeStroke = btn.dataset.stroke;
-      for (const cell of all('.shape-cell')) cell.setAttribute('aria-pressed', cell === btn);
-      applyShapeStyle();
-      activate(shape);
-      return;
-    }
-    if (btn.hasAttribute('data-fill')) {
-      event.preventDefault();
-      event.stopPropagation();
-      shapeFillMode = btn.dataset.fill;
-      if (shapeFillMode === 'custom') {
-        const input = $('shape-fill-color');
-        input.hidden = false;
-        input.click();
-      }
-      applyShapeStyle();
-      if (Object.hasOwn(shapeNames, mode)) activate(shape);
-      return;
-    }
-    if (btn.hasAttribute('data-eraser-size')) {
-      event.preventDefault();
-      event.stopPropagation();
-      updateEraserSize(Number(btn.dataset.eraserSize));
-      return;
-    }
-    if (btn.hasAttribute('data-color')) {
-      event.preventDefault();
-      event.stopPropagation();
-      setColor(btn.dataset.color);
-      return;
-    }
-    if (btn.hasAttribute('data-close-panel')) {
-      event.preventDefault();
-      event.stopPropagation();
-      closePanel(true);
-      return;
-    }
-
-    // Panel toggles
-    if (btn.id === 'brush-options' || btn.id === 'eraser-options' || btn.id === 'shape-options' || btn.id === 'more-options') {
-      event.preventDefault();
-      event.stopPropagation();
-      const panelId = btn.getAttribute('aria-controls');
-      const panel = $(panelId);
-      const wasOpen = openedPanel?.button === btn;
-      closePanel();
-      if (wasOpen) return;
-      if (btn.id === 'brush-options') activate(nib);
-      if (btn.id === 'eraser-options') activate('eraser');
-      openedPanel = { button: btn, panel };
-      panel.hidden = false;
-      btn.setAttribute('aria-expanded', 'true');
-      positionPanel();
-      return;
-    }
-
-    const fn = map.get(btn);
-    if (fn) {
-      event.preventDefault();
-      event.stopPropagation();
-      fn(event);
-    }
-  };
-
-  for (const root of [document.querySelector('.ribbon'), document.querySelector('.statusbar'), $('doc-sheet'), $('library-panel'), $('brush-panel'), $('eraser-panel'), $('shape-panel'), $('more-panel'), $('bg-strip'), $('selection-strip')]) {
-    if (!root) continue;
-    root.addEventListener('pointerdown', onChromePointer, true);
-  }
-  // Backdrop closes sheets
-  const bd = $('sheet-backdrop');
-  if (bd) {
-    bd.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      closeDocSheet();
-      closePanel();
-      closeLibrary();
-    });
-  }
-}
 
 
 const all = (selector) => [...document.querySelectorAll(selector)];
@@ -465,18 +300,19 @@ for (const [buttonId, panelId, activateTool] of [
 ]) {
   const button = $(buttonId);
   const panel = $(panelId);
-  bindTap(button, () => {
+  button.onclick = () => {
     const wasOpen = openedPanel?.button === button;
     closePanel();
     if (wasOpen) return;
     activateTool?.();
     openedPanel = { button, panel };
     panel.hidden = false;
+    panel.style.pointerEvents = 'auto';
     button.setAttribute('aria-expanded', 'true');
     positionPanel();
     panel.tabIndex = -1;
     try { panel.focus({ preventScroll: true }); } catch (_) {}
-  });
+  };
 }
 for (const button of all('[data-close-panel]')) button.onclick = () => closePanel(true);
 document.addEventListener('pointerdown', (event) => {
@@ -490,10 +326,10 @@ window.addEventListener('resize', positionPanel);
 document.querySelector('.ribbon').addEventListener('scroll', positionPanel);
 
 for (const button of all('[data-mode]')) {
-  bindTap(button, () => {
+  button.onclick = () => {
     activate(button.id === 'pen' ? nib : button.dataset.mode);
     closePanel(true);
-  });
+  };
 }
 for (const button of all('[data-nib]')) {
   button.onclick = () => {
@@ -607,16 +443,16 @@ canvas.addEventListener('pointerup', (event) => {
   if (event.pointerType !== 'mouse') eraserCursor.hidden = true;
 });
 
-bindTap($('undo'), () => editor.undo());
-bindTap($('redo'), () => editor.redo());
+$('undo').onclick = () => editor.undo();
+$('redo').onclick = () => editor.redo();
 $('more-redo').onclick = () => {
   editor.redo();
   closePanel(true);
 };
-$('paper').onchange = () => editor.setPaper($('paper').value);
-$('title').oninput = () => editor.setTitle($('title').value);
-$('title').onblur = () => { $('title').value = state.title; };
-$('title').onkeydown = (event) => { if (event.key === 'Enter') event.target.blur(); };
+if ($('paper')) $('paper').onchange = () => editor.setPaper($('paper').value);
+if ($('title')) $('title').oninput = () => editor.setTitle($('title').value);
+if ($('title')) $('title').onblur = () => { $('title').value = state.title; };
+if ($('title')) $('title').onkeydown = (event) => { if (event.key === 'Enter') event.target.blur(); };
 $('new').onclick = () => {
   editor.newNote(state?.notebookId);
 };
@@ -646,8 +482,8 @@ $('image-input').onchange = async (event) => {
 };
 $('zoom-out').onclick = () => editor.zoomBy(1 / 1.2);
 $('zoom-in').onclick = () => editor.zoomBy(1.2);
-bindTap($('zoom-fit'), () => editor.fit());
-$('fullscreen').hidden = !document.fullscreenEnabled;
+$('zoom-fit').onclick = () => editor.fit();
+if ($('fullscreen')) $('fullscreen').hidden = !document.fullscreenEnabled;
 $('fullscreen').onclick = async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -788,6 +624,7 @@ function renderLibraryTree(library) {
 function openLibrary() {
   closePanel();
   $('library-panel').hidden = false;
+  $('library-panel').style.pointerEvents = 'auto';
   $('library-toggle').setAttribute('aria-expanded', 'true');
   if (!$('library-backdrop')) {
     const backdrop = document.createElement('button');
@@ -808,10 +645,10 @@ function closeLibrary() {
   if (backdrop) backdrop.hidden = true;
 }
 
-bindTap($('library-toggle'), () => {
+$('library-toggle').onclick = () => {
   if ($('library-panel').hidden) openLibrary();
   else closeLibrary();
-});
+};
 $('library-close').onclick = closeLibrary;
 $('notebook-add').onclick = () => {
   const name = prompt('Tên sổ tay mới', 'Sổ mới');
@@ -848,6 +685,7 @@ function openDocSheet() {
   closePanel();
   closeLibrary();
   $('doc-sheet').hidden = false;
+  $('doc-sheet').style.pointerEvents = 'auto';
   const bd = $('sheet-backdrop'); if (bd) { bd.hidden = false; bd.style.pointerEvents = 'auto'; }
   $('doc-menu').setAttribute('aria-expanded', 'true');
 }
@@ -856,10 +694,10 @@ function closeDocSheet() {
   const bd2 = $('sheet-backdrop'); if (bd2) { bd2.hidden = true; bd2.style.pointerEvents = 'none'; }
   $('doc-menu').setAttribute('aria-expanded', 'false');
 }
-bindTap($('doc-menu'), () => {
+$('doc-menu').onclick = () => {
   if ($('doc-sheet').hidden) openDocSheet();
   else closeDocSheet();
-});
+};
 $('doc-close').onclick = closeDocSheet;
 $('sheet-backdrop').onclick = () => {
   closeDocSheet();
@@ -888,7 +726,7 @@ function forceChromeInteractive() {
     const el = $(id);
     if (el) {
       el.hidden = true;
-      el.style.pointerEvents = 'none';
+      el.style.pointerEvents = '';
     }
   }
   document.body.classList.remove('sheet-open');
@@ -900,17 +738,13 @@ function forceChromeInteractive() {
   }
   document.querySelectorAll('.tool[aria-expanded="true"]').forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
   openedPanel = null;
-  // Restore chrome hit-testing
-  for (const sel of ['.ribbon', '.statusbar', '.toolbar', '.view-actions']) {
-    document.querySelectorAll(sel).forEach((node) => {
-      node.style.pointerEvents = 'auto';
-      node.style.zIndex = '100';
-    });
-  }
 }
 forceChromeInteractive();
 window.addEventListener('pageshow', forceChromeInteractive);
-wireChromeClicks();
 
-activate(nib);
-renderState(editor.getState());
+try {
+  activate(nib);
+  renderState(editor.getState());
+} catch (err) {
+  console.error('Ink Study boot error', err);
+}
