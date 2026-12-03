@@ -1242,3 +1242,18 @@ body.sheet-open .ribbon {
   color: var(--muted);
   line-height: 1.35;
 }
+
+#shape-fill-color {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.fill-row { position: relative; }
+.fill-bucket-hint {
+  font-size: .7rem;
+  color: var(--muted);
+  width: 100%;
+  margin: 0;
+}

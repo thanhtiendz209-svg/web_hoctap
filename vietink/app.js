@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.18.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.19.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -403,7 +403,7 @@ for (const button of all('[data-shape]')) {
     if (button.dataset.stroke) {
       shapeStroke = button.dataset.stroke;
     } else if (spatialShapes.has(shape)) {
-      shapeStroke = 'dashed'; // hình không gian: nét đứt
+      shapeStroke = 'solid'; // cạnh thấy liền; cạnh khuất nét đứt (vẽ trong engine)
     } else {
       shapeStroke = 'solid';
     }
@@ -429,8 +429,16 @@ function updateBucketUI() {
   if (!btn) return;
   const on = shapeFillMode !== 'none';
   btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  const color = on ? (shapeFillMode === 'custom' ? shapeFillColor : brushes[nib].color) : 'transparent';
-  btn.style.setProperty('--bucket-fill', color === 'transparent' ? '#e5e7eb' : color);
+  // Nước trong xô = màu tô hiện tại (theo bút hoặc màu xô đã chọn)
+  let color = '#e5e7eb';
+  if (on) {
+    color = shapeFillMode === 'custom' ? shapeFillColor : brushes[nib].color;
+  } else if (fillColorInput?.dataset.userPicked) {
+    color = shapeFillColor; // vẫn hiện màu xô đã chọn khi đang tắt tô
+  } else {
+    color = brushes[nib].color; // mặc định nước theo màu bút
+  }
+  btn.style.setProperty('--bucket-fill', color);
   const label = btn.querySelector('.fill-bucket-label');
   if (label) label.textContent = on ? 'Đang tô' : 'Không tô';
 }
@@ -447,26 +455,58 @@ function applyShapeStyle() {
 }
 
 const fillBucket = $('fill-bucket');
-if (fillBucket) {
-  fillBucket.onclick = () => {
-    if (shapeFillMode === 'none') {
-      shapeFillMode = 'pen'; // tô bằng màu bút đang chọn
-    } else {
-      shapeFillMode = 'none';
-    }
-    applyShapeStyle();
-    if (Object.hasOwn(shapeNames, mode)) activate(shape);
-  };
-}
 const fillColorInput = $('shape-fill-color');
+let bucketClickTimer = 0;
+let bucketClickCount = 0;
+
+function toggleBucketFill() {
+  if (shapeFillMode === 'none') {
+    // Bật tô: ưu tiên màu xô đã chọn, không thì theo màu bút
+    shapeFillMode = shapeFillColor ? 'custom' : 'pen';
+    if (shapeFillMode === 'custom' && !shapeFillColor) shapeFillMode = 'pen';
+    // Nếu chưa từng chọn màu xô riêng → theo bút
+    if (!fillColorInput?.dataset.userPicked) shapeFillMode = 'pen';
+  } else {
+    shapeFillMode = 'none';
+  }
+  applyShapeStyle();
+  if (Object.hasOwn(shapeNames, mode)) activate(shape);
+}
+
+function openBucketColorPicker() {
+  if (!fillColorInput) return;
+  // Seed picker with current effective color
+  const current = shapeFillMode === 'custom' ? shapeFillColor : brushes[nib].color;
+  if (/^#[0-9a-fA-F]{6}$/.test(current)) fillColorInput.value = current;
+  fillColorInput.click();
+}
+
+if (fillBucket) {
+  fillBucket.addEventListener('click', (event) => {
+    event.preventDefault();
+    bucketClickCount += 1;
+    if (bucketClickCount === 1) {
+      bucketClickTimer = window.setTimeout(() => {
+        bucketClickCount = 0;
+        toggleBucketFill();
+      }, 280);
+    } else if (bucketClickCount >= 2) {
+      window.clearTimeout(bucketClickTimer);
+      bucketClickCount = 0;
+      // Đúp: chọn màu xô
+      if (shapeFillMode === 'none') shapeFillMode = 'custom';
+      openBucketColorPicker();
+    }
+  });
+}
 if (fillColorInput) {
   fillColorInput.oninput = (event) => {
     shapeFillColor = event.target.value;
+    fillColorInput.dataset.userPicked = '1';
     shapeFillMode = 'custom';
     applyShapeStyle();
     if (Object.hasOwn(shapeNames, mode)) activate(shape);
   };
-  fillColorInput.onclick = (event) => event.stopPropagation();
 }
 
 

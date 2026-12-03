@@ -330,22 +330,21 @@ function pointsForShape(mark) {
     const b1 = { x: left + dx, y: top };
     const b2 = { x: right, y: top };
     const b3 = { x: right, y: bottom - dy };
-    const b4 = { x: left + dx, y: bottom - dy };
-    return [f1, f2, f3, f4, f1, b1, b2, f2, b2, b3, f3, b3, b4, f4, b4, b1];
+    return [f1, f2, b2, b3, f3, f4, f1, b1, b2];
   }
   if (type === 'pyramid') {
     const apex = { x: center.x, y: top };
-    const base1 = { x: left, y: bottom };
-    const base2 = { x: right, y: bottom };
-    const base3 = { x: center.x + rx * 0.35, y: bottom - ry * 0.35 };
-    return [apex, base1, base2, apex, base3, base2, base3, base1];
+    const baseL = { x: left, y: bottom };
+    const baseR = { x: right, y: bottom };
+    const baseBack = { x: center.x + rx * 0.35, y: bottom - ry * 0.35 };
+    return [apex, baseL, baseR, apex, baseBack];
   }
   if (type === 'tetrahedron') {
     const apex = { x: center.x, y: top };
     const p1 = { x: left, y: bottom };
     const p2 = { x: right, y: bottom };
     const p3 = { x: center.x, y: center.y + ry * 0.35 };
-    return [apex, p1, p2, apex, p3, p1, p3, p2];
+    return [apex, p1, p2, apex, p3];
   }
   if (type === 'cylinder') {
     const stepsC = 28;
@@ -353,31 +352,16 @@ function pointsForShape(mark) {
       const t = i / stepsC * 2 * Math.PI;
       return { x: center.x + Math.cos(t) * rx, y: top + ry * 0.22 + Math.sin(t) * ry * 0.22 };
     });
-    const botRing = Array.from({ length: stepsC + 1 }, (_, i) => {
-      const t = i / stepsC * 2 * Math.PI;
-      return { x: center.x + Math.cos(t) * rx, y: bottom - ry * 0.22 + Math.sin(t) * ry * 0.22 };
-    });
-    return [
-      ...topRing,
-      { x: center.x + rx, y: top + ry * 0.22 },
-      { x: center.x + rx, y: bottom - ry * 0.22 },
-      ...botRing.reverse(),
-      { x: center.x - rx, y: bottom - ry * 0.22 },
-      { x: center.x - rx, y: top + ry * 0.22 },
-    ];
+    return [...topRing, { x: center.x + rx, y: bottom - ry * 0.22 }, { x: center.x - rx, y: bottom - ry * 0.22 }];
   }
   if (type === 'sphere') {
     const stepsS = clamp(Math.ceil(Math.PI * (rx + ry) / 5), 24, 120);
-    const outer = Array.from({ length: stepsS + 1 }, (_, i) => {
+    return Array.from({ length: stepsS + 1 }, (_, i) => {
       const theta = i / stepsS * 2 * Math.PI;
       return { x: center.x + Math.cos(theta) * rx, y: center.y + Math.sin(theta) * ry };
     });
-    const equator = Array.from({ length: stepsS + 1 }, (_, i) => {
-      const theta = i / stepsS * 2 * Math.PI;
-      return { x: center.x + Math.cos(theta) * rx, y: center.y + Math.sin(theta) * ry * 0.35 };
-    });
-    return [...outer, ...equator];
   }
+
   const steps = clamp(Math.ceil(Math.PI * (rx + ry) / 5), 24, 160);
   return Array.from({ length: steps + 1 }, (_, i) => {
     const theta = i / steps * 2 * Math.PI;
@@ -387,6 +371,98 @@ function pointsForShape(mark) {
 
 // Quadratic reconstruction softens pointer-message corners. Saving its sampled
 // outline lets the eraser split a curve without rebuilding or warping the ends.
+
+function edgesForSpatialShape(mark) {
+  const start = mark.pts[0];
+  const end = mark.pts.at(-1);
+  if (!start || !end) return { solid: [], dashed: [] };
+  const left = Math.min(start.x, end.x);
+  const right = Math.max(start.x, end.x);
+  const top = Math.min(start.y, end.y);
+  const bottom = Math.max(start.y, end.y);
+  const center = { x: (left + right) / 2, y: (top + bottom) / 2 };
+  const rx = (right - left) / 2;
+  const ry = (bottom - top) / 2;
+  const type = mark.type;
+  if (type === 'cube') {
+    const dx = (right - left) * 0.28;
+    const dy = (bottom - top) * 0.18;
+    const f1 = { x: left, y: top + dy };
+    const f2 = { x: right - dx, y: top + dy };
+    const f3 = { x: right - dx, y: bottom };
+    const f4 = { x: left, y: bottom };
+    const b1 = { x: left + dx, y: top };
+    const b2 = { x: right, y: top };
+    const b3 = { x: right, y: bottom - dy };
+    const b4 = { x: left + dx, y: bottom - dy };
+    return {
+      solid: [[f1,f2],[f2,f3],[f3,f4],[f4,f1],[f2,b2],[b2,b3],[b3,f3],[f1,b1],[b1,b2]],
+      dashed: [[b1,b4],[b4,b3],[b4,f4]],
+    };
+  }
+  if (type === 'pyramid') {
+    const apex = { x: center.x, y: top };
+    const baseL = { x: left, y: bottom };
+    const baseR = { x: right, y: bottom };
+    const baseBack = { x: center.x + rx * 0.35, y: bottom - ry * 0.35 };
+    return {
+      solid: [[apex,baseL],[apex,baseR],[baseL,baseR],[apex,baseBack],[baseR,baseBack]],
+      dashed: [[baseL,baseBack]],
+    };
+  }
+  if (type === 'tetrahedron') {
+    const apex = { x: center.x, y: top };
+    const p1 = { x: left, y: bottom };
+    const p2 = { x: right, y: bottom };
+    const p3 = { x: center.x, y: center.y + ry * 0.35 };
+    return {
+      solid: [[apex,p1],[apex,p2],[p1,p2],[apex,p3]],
+      dashed: [[p1,p3],[p2,p3]],
+    };
+  }
+  if (type === 'cylinder') {
+    const steps = 32, solid = [], dashed = [];
+    const topFront = [], topBack = [], botFront = [], botBack = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = -Math.PI / 2 + (i / steps) * Math.PI;
+      topFront.push({ x: center.x + Math.cos(t) * rx, y: top + ry * 0.22 + Math.sin(t) * ry * 0.22 });
+      botFront.push({ x: center.x + Math.cos(t) * rx, y: bottom - ry * 0.22 + Math.sin(t) * ry * 0.22 });
+    }
+    for (let i = 0; i <= steps; i++) {
+      const t = Math.PI / 2 + (i / steps) * Math.PI;
+      topBack.push({ x: center.x + Math.cos(t) * rx, y: top + ry * 0.22 + Math.sin(t) * ry * 0.22 });
+      botBack.push({ x: center.x + Math.cos(t) * rx, y: bottom - ry * 0.22 + Math.sin(t) * ry * 0.22 });
+    }
+    for (let i = 0; i < topFront.length - 1; i++) solid.push([topFront[i], topFront[i + 1]]);
+    for (let i = 0; i < botFront.length - 1; i++) solid.push([botFront[i], botFront[i + 1]]);
+    solid.push([topFront[0], botFront[0]], [topFront.at(-1), botFront.at(-1)]);
+    for (let i = 0; i < topBack.length - 1; i++) dashed.push([topBack[i], topBack[i + 1]]);
+    for (let i = 0; i < botBack.length - 1; i++) dashed.push([botBack[i], botBack[i + 1]]);
+    return { solid, dashed };
+  }
+  if (type === 'sphere') {
+    const steps = clamp(Math.ceil(Math.PI * (rx + ry) / 5), 24, 100);
+    const solid = [], dashed = [], outer = [], eqFront = [], eqBack = [];
+    for (let i = 0; i <= steps; i++) {
+      const theta = i / steps * 2 * Math.PI;
+      outer.push({ x: center.x + Math.cos(theta) * rx, y: center.y + Math.sin(theta) * ry });
+    }
+    for (let i = 0; i <= steps; i++) {
+      const t = -Math.PI / 2 + (i / steps) * Math.PI;
+      eqFront.push({ x: center.x + Math.cos(t) * rx, y: center.y + Math.sin(t) * ry * 0.35 });
+    }
+    for (let i = 0; i <= steps; i++) {
+      const t = Math.PI / 2 + (i / steps) * Math.PI;
+      eqBack.push({ x: center.x + Math.cos(t) * rx, y: center.y + Math.sin(t) * ry * 0.35 });
+    }
+    for (let i = 0; i < outer.length - 1; i++) solid.push([outer[i], outer[i + 1]]);
+    for (let i = 0; i < eqFront.length - 1; i++) solid.push([eqFront[i], eqFront[i + 1]]);
+    for (let i = 0; i < eqBack.length - 1; i++) dashed.push([eqBack[i], eqBack[i + 1]]);
+    return { solid, dashed };
+  }
+  return { solid: [], dashed: [] };
+}
+
 function traceSmooth(points, curve, line, interpolate = lerp) {
   let last = points[0];
   for (let index = 1; index < points.length - 1; index++) {
@@ -1191,33 +1267,67 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
       }
       context.stroke();
     } else if (isShape) {
-      const outline = pointsForShape(mark);
-      if (outline.length) {
+      const spatialTypes = new Set(['cube', 'cylinder', 'sphere', 'tetrahedron', 'pyramid']);
+      if (spatialTypes.has(mark.type)) {
+        const { solid, dashed } = edgesForSpatialShape(mark);
+        if (mark.fill) {
+          const outline = pointsForShape(mark);
+          if (outline.length >= 3) {
+            context.beginPath();
+            context.moveTo(outline[0].x, outline[0].y);
+            for (const point of outline.slice(1)) context.lineTo(point.x, point.y);
+            context.closePath();
+            context.fillStyle = mark.fill;
+            context.globalAlpha = opacity * 0.35;
+            context.fill();
+            context.globalAlpha = opacity * brushAlpha(mark.type);
+          }
+        }
+        // Hidden edges (not visible) = dashed
+        context.setLineDash(dashPattern({ ...mark, dashed: true }));
         context.beginPath();
-        context.moveTo(outline[0].x, outline[0].y);
-        for (const point of outline.slice(1)) context.lineTo(point.x, point.y);
-        const closed = mark.type !== 'line' && mark.type !== 'arrow' && mark.type !== 'double_arrow';
-        if (closed && mark.fill) {
-          context.fillStyle = mark.fill;
-          context.fill();
+        for (const seg of dashed) {
+          context.moveTo(seg[0].x, seg[0].y);
+          context.lineTo(seg[1].x, seg[1].y);
         }
         context.stroke();
-        if (mark.type === 'arrow' || mark.type === 'double_arrow') {
-          const startPt = mark.pts[0];
-          const endPt = mark.pts.at(-1);
-          const head = arrowHead(startPt, endPt, Math.max(12, ruleWidth(mark) * 3));
+        // Visible edges = solid
+        context.setLineDash([]);
+        context.beginPath();
+        for (const seg of solid) {
+          context.moveTo(seg[0].x, seg[0].y);
+          context.lineTo(seg[1].x, seg[1].y);
+        }
+        context.stroke();
+      } else {
+        const outline = pointsForShape(mark);
+        if (outline.length) {
           context.beginPath();
-          context.moveTo(head[0].x, head[0].y);
-          context.lineTo(head[1].x, head[1].y);
-          context.lineTo(head[2].x, head[2].y);
+          context.moveTo(outline[0].x, outline[0].y);
+          for (const point of outline.slice(1)) context.lineTo(point.x, point.y);
+          const closed = mark.type !== 'line' && mark.type !== 'arrow' && mark.type !== 'double_arrow';
+          if (closed && mark.fill) {
+            context.fillStyle = mark.fill;
+            context.fill();
+          }
           context.stroke();
-          if (mark.type === 'double_arrow') {
-            const head2 = arrowHead(endPt, startPt, Math.max(12, ruleWidth(mark) * 3));
+          if (mark.type === 'arrow' || mark.type === 'double_arrow') {
+            const startPt = mark.pts[0];
+            const endPt = mark.pts.at(-1);
+            const head = arrowHead(startPt, endPt, Math.max(12, ruleWidth(mark) * 3));
             context.beginPath();
-            context.moveTo(head2[0].x, head2[0].y);
-            context.lineTo(head2[1].x, head2[1].y);
-            context.lineTo(head2[2].x, head2[2].y);
+            context.moveTo(head[0].x, head[0].y);
+            context.lineTo(head[1].x, head[1].y);
+            context.lineTo(head[2].x, head[2].y);
             context.stroke();
+            if (mark.type === 'double_arrow') {
+              const head2 = arrowHead(endPt, startPt, Math.max(12, ruleWidth(mark) * 3));
+              context.beginPath();
+              context.moveTo(head2[0].x, head2[0].y);
+              context.lineTo(head2[1].x, head2[1].y);
+              context.lineTo(head2[2].x, head2[2].y);
+              context.stroke();
+            }
           }
         }
       }
