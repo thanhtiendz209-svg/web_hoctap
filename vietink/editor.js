@@ -947,38 +947,79 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
     return result;
   }
 
-  function paintBackground(context, bg) {
+  function contentHeight(bg) {
+    const scaleY = bg.scaleY || 1;
     if (Array.isArray(bg.layers) && bg.layers.length) {
-      const x = bg.x || 0;
-      const scaleX = bg.scaleX || 1;
-      const scaleY = bg.scaleY || 1;
+      return bg.layers.reduce((s, l) => s + (l.h || 0) * scaleY, 0);
+    }
+    return (bg.h || 1) * scaleY;
+  }
+
+  function paintBackground(context, bg) {
+    const scaleX = bg.scaleX || 1;
+    const scaleY = bg.scaleY || 1;
+    const gaps = [...(bg.gaps || [])].filter(g => g.amount > 0).sort((a, b) => a.at - b.at);
+    const x = bg.x || 0;
+
+    // Continuous multi-page PDF as stacked layers + gaps
+    if (Array.isArray(bg.layers) && bg.layers.length) {
       let dest = bg.y || 0;
+      let contentY = 0;
+      let gapIdx = 0;
       context.save();
       for (const layer of bg.layers) {
         const img = getImage(layer.src);
+        const layerH = (layer.h || 0) * scaleY;
+        const layerStart = contentY;
+        const layerEnd = contentY + layerH;
         if (!(img.complete && img.naturalWidth)) {
           img.onload = () => requestDraw();
+          contentY = layerEnd;
           continue;
         }
         const fullW = (layer.w || img.naturalWidth) * scaleX;
-        const fullH = (layer.h || img.naturalHeight) * scaleY;
-        context.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, x, dest, fullW, fullH);
-        dest += fullH; // seamless — no gap between PDF pages
+        let srcInLayer = 0;
+        while (gapIdx < gaps.length && gaps[gapIdx].at <= layerEnd + 0.5) {
+          const gap = gaps[gapIdx];
+          if (gap.at < layerStart - 0.5) { gapIdx++; continue; }
+          const cutInLayer = clamp(gap.at - layerStart, 0, layerH);
+          if (cutInLayer > srcInLayer + 0.5) {
+            const slice = cutInLayer - srcInLayer;
+            context.drawImage(
+              img,
+              0, (srcInLayer / Math.max(layerH, 1)) * img.naturalHeight,
+              img.naturalWidth, (slice / Math.max(layerH, 1)) * img.naturalHeight,
+              x, dest, fullW, slice,
+            );
+            dest += slice;
+          }
+          dest += gap.amount;
+          srcInLayer = cutInLayer;
+          gapIdx++;
+        }
+        if (layerH > srcInLayer + 0.5) {
+          const slice = layerH - srcInLayer;
+          context.drawImage(
+            img,
+            0, (srcInLayer / Math.max(layerH, 1)) * img.naturalHeight,
+            img.naturalWidth, (slice / Math.max(layerH, 1)) * img.naturalHeight,
+            x, dest, fullW, slice,
+          );
+          dest += slice;
+        }
+        contentY = layerEnd;
       }
       context.restore();
       return dest;
     }
+
     const img = getImage(bg.src);
     if (!(img.complete && img.naturalWidth)) {
       img.onload = () => requestDraw();
       return 0;
     }
-    const scaleX = bg.scaleX || 1;
-    const scaleY = bg.scaleY || 1;
     const fullW = (bg.w || img.naturalWidth) * scaleX;
     const fullH = (bg.h || img.naturalHeight) * scaleY;
-    const gaps = [...(bg.gaps || [])].filter(g => g.amount > 0).sort((a, b) => a.at - b.at);
-    const x = bg.x || 0;
     let src = 0;
     let dest = bg.y || 0;
     context.save();
@@ -1012,7 +1053,7 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
   }
 
   function sourceYFromVisual(bg, visualY) {
-    const fullH = (bg.h || 1) * (bg.scaleY || 1);
+    const fullH = contentHeight(bg);
     const gaps = [...(bg.gaps || [])].filter(g => g.amount > 0).sort((a, b) => a.at - b.at);
     let src = 0;
     let dest = bg.y || 0;
@@ -1028,6 +1069,21 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
       src = cut;
     }
     return clamp(src + (visualY - dest), 0, fullH);
+  }
+
+  function visualYFromSource(bg, sourceY) {
+    const fullH = contentHeight(bg);
+    const gaps = [...(bg.gaps || [])].filter(g => g.amount > 0).sort((a, b) => a.at - b.at);
+    let src = 0;
+    let dest = bg.y || 0;
+    const target = clamp(sourceY, 0, fullH);
+    for (const gap of gaps) {
+      const cut = clamp(gap.at, 0, fullH);
+      if (target <= cut) return dest + (target - src);
+      dest += (cut - src) + gap.amount;
+      src = cut;
+    }
+    return dest + (target - src);
   }
 
   function paintPaper(context, view) {
@@ -1398,12 +1454,14 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
       if (gesture.kind === 'bg-pan') {
         bg = { ...src, x: src.x + delta.x, y: src.y + delta.y };
       } else {
-        const cut = sourceYFromVisual(src, gesture.origin.y);
+        const cut = Number.isFinite(gesture.cut) ? gesture.cut : sourceYFromVisual(src, gesture.origin.y);
+        // Touch-friendly: any downward pull opens space
         const amount = Math.max(0, delta.y);
-        const gaps = (src.gaps || []).filter(g => Math.abs(g.at - cut) > 8);
-        if (amount > 2) gaps.push({ at: cut, amount });
+        const gaps = (src.gaps || []).filter(g => Math.abs(g.at - cut) > 6);
+        if (amount >= 1) gaps.push({ at: cut, amount });
         bg = { ...src, gaps };
-        height = Math.max(height, (src.y || 0) + (src.h || 0) * (src.scaleY || 1) + gaps.reduce((sum, g) => sum + g.amount, 0) + 200);
+        const gapSum = gaps.reduce((sum, g) => sum + g.amount, 0);
+        height = Math.max(height, (src.y || 0) + contentHeight(src) + gapSum + 320);
       }
       note = withPage(p => ({ ...p, bg, height }));
       requestDraw();
@@ -1483,12 +1541,15 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
     }
     if ((tool === 'bg' || tool === 'bg-stretch') && page().bg) {
       const bg = page().bg;
+      const origin = model(point);
+      const cut = sourceYFromVisual(bg, origin.y);
       gesture = {
         ...base,
         kind: tool === 'bg-stretch' ? 'bg-stretch' : 'bg-pan',
         start: point,
-        origin: model(point),
-        bg: { ...bg },
+        origin,
+        cut,
+        bg: { ...bg, gaps: [...(bg.gaps || [])] },
       };
       return;
     }

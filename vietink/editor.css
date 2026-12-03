@@ -1118,3 +1118,41 @@ body.sheet-open .ribbon {
   white-space: normal;
   line-height: 1.25;
 }
+
+/* Mobile gap insert UX */
+.gap-hint {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: calc(100% - 1.2rem);
+  padding: .45rem .75rem;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #fff;
+  font-size: .8rem;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 8px 20px #0f172a33;
+  pointer-events: none;
+}
+#gap-dock {
+  font-weight: 700;
+  color: #0f766e;
+  border: 1px solid #99d5cb;
+  background: #e7f7f3;
+  border-radius: 999px;
+  padding: 0 .7rem;
+  height: 2.35rem;
+}
+#gap-dock[aria-pressed="true"] {
+  background: #0f766e;
+  color: #fff;
+  border-color: #0f766e;
+}
+@media (max-width: 720px) {
+  #gap-tool { display: none !important; } /* use dock button on phone */
+  #gap-dock:not([hidden]) { display: inline-flex !important; }
+  .gap-hint { font-size: .78rem; top: 8px; }
+}

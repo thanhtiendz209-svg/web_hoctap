@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.15.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.16.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -163,6 +163,13 @@ function renderState(next) {
     gapTool.hidden = !next.hasBackground;
     gapTool.setAttribute('aria-pressed', mode === 'bg-stretch');
   }
+  const gapDock = $('gap-dock');
+  if (gapDock) {
+    gapDock.hidden = !next.hasBackground;
+    gapDock.setAttribute('aria-pressed', mode === 'bg-stretch');
+  }
+  const gapHint = $('gap-hint');
+  if (gapHint) gapHint.hidden = !(next.hasBackground && mode === 'bg-stretch');
   const stretch = $('bg-stretch');
   if (stretch) stretch.setAttribute('aria-pressed', mode === 'bg-stretch');
 }
@@ -174,6 +181,13 @@ const editor = createEditor(canvas, {
 function activate(next) {
   if (next !== mode) eraserCursor.hidden = true;
   mode = next;
+  const gapHint = $('gap-hint');
+  if (gapHint) gapHint.hidden = !(state?.hasBackground && next === 'bg-stretch');
+  const gapDock = $('gap-dock');
+  if (gapDock) gapDock.setAttribute('aria-pressed', next === 'bg-stretch');
+  const gapTool = $('gap-tool');
+  if (gapTool) gapTool.setAttribute('aria-pressed', next === 'bg-stretch');
+
   canvas.dataset.tool = next;
   editor.setTool(next);
   editor.setBrush(brushes[nib]);
@@ -723,6 +737,7 @@ $('pdf-input').onchange = async (event) => {
 $('bg-adjust').onclick = () => activate('bg');
 if ($('bg-stretch')) $('bg-stretch').onclick = () => activate('bg-stretch');
 if ($('gap-tool')) $('gap-tool').onclick = () => activate('bg-stretch');
+if ($('gap-dock')) $('gap-dock').onclick = () => activate('bg-stretch');
 $('bg-reset').onclick = () => editor.setBackgroundTransform();
 $('bg-clear').onclick = () => {
   if (confirm('Gỡ nền PDF trang hiện tại?')) editor.clearBackground();

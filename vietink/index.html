@@ -9,9 +9,9 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.ico">
   <link rel="apple-touch-icon" href="./icons/app-icon.png">
-  <link rel="stylesheet" href="./editor.css?v=0.15.0">
-  <script defer src="./install.js?v=0.15.0"></script>
-  <script type="module" src="./app.js?v=0.15.0"></script>
+  <link rel="stylesheet" href="./editor.css?v=0.16.0">
+  <script defer src="./install.js?v=0.16.0"></script>
+  <script type="module" src="./app.js?v=0.16.0"></script>
 </head>
 <body class="scrble">
   <nav class="ribbon" aria-label="Công cụ viết và vẽ">
@@ -58,7 +58,8 @@
   <main id="stage" aria-label="Trang viết">
     <canvas id="paper-canvas" aria-label="Giấy ghi chú"></canvas>
     <div id="eraser-cursor" class="eraser-cursor" aria-hidden="true" hidden></div>
-      <div class="bg-strip" id="bg-strip" hidden>
+      <div class="gap-hint" id="gap-hint" hidden role="status">Chạm chỗ cần tách → giữ và kéo xuống</div>
+    <div class="bg-strip" id="bg-strip" hidden>
       <span class="bg-hint">Chèn dòng: bấm nút Tách → bấm vào chỗ cần viết → kéo thanh ngang</span>
       <button class="tool" id="bg-move" type="button" data-mode="bg">Dời nền</button>
       <button class="tool" id="bg-reset" type="button">Xóa chỗ trống</button>
@@ -87,6 +88,7 @@
         <button class="tool zoom-fit" id="zoom-fit" title="Vừa trang theo chiều ngang" aria-label="Vừa trang">Vừa trang</button>
         <button class="tool icon-only" id="zoom-in" data-icon="plus" title="Phóng to trang" aria-label="Phóng to trang"></button>
       </div>
+      <button class="tool" id="gap-dock" type="button" data-mode="bg-stretch" title="Chèn dòng PDF" aria-label="Chèn dòng" hidden>Tách</button>
       <button class="tool icon-only" id="page-add" data-icon="page" title="Thêm trang" aria-label="Thêm trang"></button>
       <button class="tool icon-only" id="doc-menu" type="button" data-icon="more" title="Thêm tùy chọn" aria-label="Thêm tùy chọn" aria-expanded="false" aria-controls="doc-sheet"></button>
     </div>
