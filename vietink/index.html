@@ -9,9 +9,9 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.ico">
   <link rel="apple-touch-icon" href="./icons/app-icon.png">
-  <link rel="stylesheet" href="./editor.css?v=0.16.0">
-  <script defer src="./install.js?v=0.16.0"></script>
-  <script type="module" src="./app.js?v=0.16.0"></script>
+  <link rel="stylesheet" href="./editor.css?v=0.17.0">
+  <script defer src="./install.js?v=0.17.0"></script>
+  <script type="module" src="./app.js?v=0.17.0"></script>
 </head>
 <body class="scrble">
   <nav class="ribbon" aria-label="Công cụ viết và vẽ">
@@ -59,14 +59,11 @@
     <canvas id="paper-canvas" aria-label="Giấy ghi chú"></canvas>
     <div id="eraser-cursor" class="eraser-cursor" aria-hidden="true" hidden></div>
       <div class="gap-hint" id="gap-hint" hidden role="status">Chạm chỗ cần tách → giữ và kéo xuống</div>
-    <div class="bg-strip" id="bg-strip" hidden>
-      <span class="bg-hint">Chèn dòng: bấm nút Tách → bấm vào chỗ cần viết → kéo thanh ngang</span>
-      <button class="tool" id="bg-move" type="button" data-mode="bg">Dời nền</button>
-      <button class="tool" id="bg-reset" type="button">Xóa chỗ trống</button>
-      <button class="tool" id="bg-clear" type="button">Gỡ PDF</button>
-    </div>
-    <!-- legacy id kept for scripts -->
+    <div class="bg-strip" id="bg-strip" hidden aria-hidden="true"></div>
     <button id="bg-stretch" type="button" hidden aria-hidden="true"></button>
+    <button id="bg-move" type="button" hidden aria-hidden="true"></button>
+    <button id="bg-reset" type="button" hidden aria-hidden="true"></button>
+    <button id="bg-clear" type="button" hidden aria-hidden="true"></button>
     <div class="selection-strip" id="selection-strip" hidden>
       <span id="selection-count"></span>
       <button class="tool icon-only" id="duplicate-selection" data-icon="duplicate" title="Nhân bản (Ctrl+D)" aria-label="Nhân bản"></button>
@@ -88,7 +85,7 @@
         <button class="tool zoom-fit" id="zoom-fit" title="Vừa trang theo chiều ngang" aria-label="Vừa trang">Vừa trang</button>
         <button class="tool icon-only" id="zoom-in" data-icon="plus" title="Phóng to trang" aria-label="Phóng to trang"></button>
       </div>
-      <button class="tool" id="gap-dock" type="button" data-mode="bg-stretch" title="Chèn dòng PDF" aria-label="Chèn dòng" hidden>Tách</button>
+      <button class="tool icon-only" id="gap-dock" type="button" data-mode="bg-stretch" data-icon="gap" title="Chèn dòng: chạm chỗ cần tách rồi kéo" aria-label="Chèn dòng" hidden></button>
       <button class="tool icon-only" id="page-add" data-icon="page" title="Thêm trang" aria-label="Thêm trang"></button>
       <button class="tool icon-only" id="doc-menu" type="button" data-icon="more" title="Thêm tùy chọn" aria-label="Thêm tùy chọn" aria-expanded="false" aria-controls="doc-sheet"></button>
     </div>
@@ -126,7 +123,12 @@
       <span>Chỉ bút vẽ — ngón tay cuộn và zoom</span>
     </label>
     <button class="tool doc-action" id="install" type="button" hidden>Cài Ink Study</button>
-    <button class="tool doc-action" id="bg-adjust" type="button" data-mode="bg" data-icon="move" hidden>Dời nền PDF</button>
+    <div class="doc-pdf-group" id="doc-pdf-group" hidden>
+      <div class="doc-section-label">Chỉnh sửa PDF</div>
+      <button class="tool doc-action" id="bg-adjust" type="button" data-mode="bg" data-icon="move">Dời nền</button>
+      <button class="tool doc-action" id="doc-gap-reset" type="button" data-icon="gap">Xóa chỗ trống</button>
+      <button class="tool doc-action" id="doc-pdf-clear" type="button" data-icon="trash">Gỡ PDF</button>
+    </div>
   </section>
 
 

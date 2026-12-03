@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.16.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.17.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -24,7 +24,7 @@ const icons = {
   ellipse: '<ellipse cx="12" cy="12" rx="8" ry="6"/>',
   trash: '<path d="M4 7h16m-10 4v6m4-6v6M7 7l1 13h8l1-13M9 7V4h6v3"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-  gap: '<path d="M4 8h16M4 16h16"/><path d="M12 4v4m0 8v4"/><path d="m9 10 3-3 3 3M9 14l3 3 3-3"/>',
+  gap: '<path d="M5 12h14" stroke-width="2"/><path d="m9 7 3-3 3 3M9 17l3 3 3-3"/>',
   notebook: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v18H6.5A2.5 2.5 0 0 1 4 18.5zM12 3h5.5A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5H12"/>',
   move: '<path d="M12 3v18M3 12h18m-3-3 3 3-3 3M9 6l3-3 3 3m0 12-3 3-3-3"/>',
   duplicate: '<rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M5 15V5.5A1.5 1.5 0 0 1 6.5 4H16"/>',
@@ -155,9 +155,9 @@ function renderState(next) {
   saveStatus.dataset.state = next.saveError ? 'error' : next.saved ? 'saved' : 'saving';
   if (next.library) renderLibraryTree(next.library);
   const bgStrip = $('bg-strip');
-  const bgBtn = $('bg-adjust');
-  if (bgStrip) bgStrip.hidden = !next.hasBackground;
-  if (bgBtn) bgBtn.hidden = !next.hasBackground;
+  if (bgStrip) bgStrip.hidden = true; // no floating strip
+  const pdfGroup = $('doc-pdf-group');
+  if (pdfGroup) pdfGroup.hidden = !next.hasBackground;
   const gapTool = $('gap-tool');
   if (gapTool) {
     gapTool.hidden = !next.hasBackground;
@@ -738,8 +738,18 @@ $('bg-adjust').onclick = () => activate('bg');
 if ($('bg-stretch')) $('bg-stretch').onclick = () => activate('bg-stretch');
 if ($('gap-tool')) $('gap-tool').onclick = () => activate('bg-stretch');
 if ($('gap-dock')) $('gap-dock').onclick = () => activate('bg-stretch');
-$('bg-reset').onclick = () => editor.setBackgroundTransform();
-$('bg-clear').onclick = () => {
+if ($('bg-reset')) $('bg-reset').onclick = () => editor.setBackgroundTransform();
+if ($('doc-gap-reset')) $('doc-gap-reset').onclick = () => {
+  editor.setBackgroundTransform();
+  closeDocSheet();
+};
+if ($('doc-pdf-clear')) $('doc-pdf-clear').onclick = () => {
+  if (confirm('Gỡ nền PDF?')) {
+    editor.clearBackground();
+    closeDocSheet();
+  }
+};
+if ($('bg-clear')) $('bg-clear').onclick = () => {
   if (confirm('Gỡ nền PDF trang hiện tại?')) editor.clearBackground();
 };
 

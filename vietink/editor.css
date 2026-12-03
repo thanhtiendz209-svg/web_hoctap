@@ -1156,3 +1156,21 @@ body.sheet-open .ribbon {
   #gap-dock:not([hidden]) { display: inline-flex !important; }
   .gap-hint { font-size: .78rem; top: 8px; }
 }
+
+.bg-strip { display: none !important; }
+.doc-section-label {
+  margin: .85rem 0 .35rem;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.doc-pdf-group .doc-action { margin-top: .2rem; }
+#gap-tool svg, #gap-dock svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+@media (max-width: 720px) {
+  #gap-tool { display: inline-flex !important; } /* show in toolbar too if space */
+}
