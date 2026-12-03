@@ -1240,6 +1240,56 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
       if (gesture?.kind === 'marquee') {
         selectionOutline(context, rectangle(gesture.start, gesture.end), { x: 0, y: 0 }, true);
       }
+      // Horizontal split bar for PDF gap insert
+      if (tool === 'bg-stretch' && page().bg) {
+        const bg = page().bg;
+        context.save();
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        // Existing gaps: thin teal bars
+        for (const gap of (bg.gaps || []).filter(g => g.amount > 0)) {
+          const y0 = visualYFromSource(bg, gap.at);
+          const y1 = y0 + gap.amount;
+          const screenY0 = (y0 * camera.z) + camera.y;
+          const screenY1 = (y1 * camera.z) + camera.y;
+          context.fillStyle = '#0d948833';
+          context.fillRect(0, screenY0, width, Math.max(2, screenY1 - screenY0));
+          context.strokeStyle = '#0f766e';
+          context.lineWidth = 2;
+          context.beginPath();
+          context.moveTo(0, screenY0);
+          context.lineTo(width, screenY0);
+          context.stroke();
+        }
+        // Active drag bar (or hover marker)
+        if (gesture?.kind === 'bg-stretch') {
+          const originScreen = gesture.start;
+          const nowY = originScreen.y + ((model({ x: 0, y: originScreen.y }).y) ? 0 : 0);
+          // Use gesture pointer delta in screen space
+          const amount = Math.max(0, (page().bg.gaps || []).find(g => Math.abs(g.at - gesture.cut) <= 6)?.amount || 0);
+          const barY = visualYFromSource(gesture.bg || bg, gesture.cut);
+          const screenBar = barY * camera.z + camera.y;
+          const screenEnd = screenBar + amount * camera.z;
+          context.fillStyle = '#f59e0b44';
+          context.fillRect(0, screenBar, width, Math.max(4, screenEnd - screenBar));
+          context.strokeStyle = '#d97706';
+          context.lineWidth = 3;
+          context.setLineDash([]);
+          context.beginPath();
+          context.moveTo(12, screenBar);
+          context.lineTo(width - 12, screenBar);
+          context.stroke();
+          // handle grips
+          context.fillStyle = '#d97706';
+          const hx = width / 2;
+          context.fillRect(hx - 32, screenBar - 7, 64, 14);
+          context.fillStyle = '#fff';
+          context.font = '600 11px system-ui,sans-serif';
+          context.textAlign = 'center';
+          context.textBaseline = 'middle';
+          context.fillText('↕ kéo tách', hx, screenBar);
+        }
+        context.restore();
+      }
     }
     context.restore();
   }

@@ -9,9 +9,9 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.ico">
   <link rel="apple-touch-icon" href="./icons/app-icon.png">
-  <link rel="stylesheet" href="./editor.css?v=0.14.0">
-  <script defer src="./install.js?v=0.14.0"></script>
-  <script type="module" src="./app.js?v=0.14.0"></script>
+  <link rel="stylesheet" href="./editor.css?v=0.15.0">
+  <script defer src="./install.js?v=0.15.0"></script>
+  <script type="module" src="./app.js?v=0.15.0"></script>
 </head>
 <body class="scrble">
   <nav class="ribbon" aria-label="Công cụ viết và vẽ">
@@ -46,6 +46,10 @@
         <button class="tool major-tool" id="more-options" data-icon="more" title="Công cụ khác" aria-label="Công cụ khác" aria-expanded="false" aria-controls="more-panel">
           <span>Thêm</span>
         </button>
+        <button class="tool major-tool" id="gap-tool" type="button" data-mode="bg-stretch" data-icon="gap" title="Chèn dòng PDF: bấm chỗ cần tách rồi kéo thanh ngang" aria-label="Chèn dòng" hidden>
+          <span class="tool-label">Chèn dòng</span>
+          <span class="mobile-label" aria-hidden="true">Tách</span>
+        </button>
       </div>
       <button class="tool icon-only" id="toolbar-collapse" type="button" data-icon="chevron" title="Thu gọn thanh công cụ" aria-label="Thu gọn thanh công cụ" aria-pressed="false"></button>
     </div>
@@ -55,12 +59,13 @@
     <canvas id="paper-canvas" aria-label="Giấy ghi chú"></canvas>
     <div id="eraser-cursor" class="eraser-cursor" aria-hidden="true" hidden></div>
       <div class="bg-strip" id="bg-strip" hidden>
-      <button class="tool" id="bg-move" type="button" data-mode="bg">Dời</button>
-      <button class="tool" id="bg-stretch" type="button">Chèn dòng</button>
-      <span class="bg-hint">Bấm Chèn dòng, rồi kéo chuột hoặc tay xuống để tách dòng</span>
-      <button class="tool" id="bg-reset" type="button">Reset</button>
-      <button class="tool" id="bg-clear" type="button">Gỡ nền</button>
+      <span class="bg-hint">Chèn dòng: bấm nút Tách → bấm vào chỗ cần viết → kéo thanh ngang</span>
+      <button class="tool" id="bg-move" type="button" data-mode="bg">Dời nền</button>
+      <button class="tool" id="bg-reset" type="button">Xóa chỗ trống</button>
+      <button class="tool" id="bg-clear" type="button">Gỡ PDF</button>
     </div>
+    <!-- legacy id kept for scripts -->
+    <button id="bg-stretch" type="button" hidden aria-hidden="true"></button>
     <div class="selection-strip" id="selection-strip" hidden>
       <span id="selection-count"></span>
       <button class="tool icon-only" id="duplicate-selection" data-icon="duplicate" title="Nhân bản (Ctrl+D)" aria-label="Nhân bản"></button>
