@@ -1174,3 +1174,71 @@ body.sheet-open .ribbon {
 @media (max-width: 720px) {
   #gap-tool { display: inline-flex !important; } /* show in toolbar too if space */
 }
+
+.fill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+  margin-top: .75rem;
+  padding-top: .65rem;
+  border-top: 1px solid var(--line);
+}
+.fill-bucket {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  height: 2.6rem;
+  padding: 0 .7rem 0 .55rem;
+  border-radius: .75rem;
+  border: 1px solid var(--line);
+  background: #f7f8f9;
+  font-weight: 650;
+  font-size: .85rem;
+  color: #111827;
+}
+.fill-bucket .bucket-svg {
+  width: 1.55rem;
+  height: 1.55rem;
+  flex: none;
+}
+.fill-bucket .bucket-body {
+  fill: var(--bucket-fill, #e5e7eb);
+  stroke: #334155;
+  stroke-width: 1.4;
+}
+.fill-bucket .bucket-rim,
+.fill-bucket .bucket-handle {
+  fill: none;
+  stroke: #334155;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.fill-bucket .bucket-spill {
+  fill: var(--bucket-fill, #e5e7eb);
+  stroke: #334155;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  opacity: .95;
+}
+.fill-bucket[aria-pressed="true"] {
+  border-color: #93c5c0;
+  background: #eef9f6;
+}
+.fill-bucket[aria-pressed="false"] .bucket-spill {
+  opacity: 0;
+}
+#shape-fill-color {
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: transparent;
+}
+.shape-hint {
+  margin: .55rem 0 0;
+  font-size: .75rem;
+  color: var(--muted);
+  line-height: 1.35;
+}

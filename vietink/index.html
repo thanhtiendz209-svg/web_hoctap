@@ -9,9 +9,9 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.ico">
   <link rel="apple-touch-icon" href="./icons/app-icon.png">
-  <link rel="stylesheet" href="./editor.css?v=0.17.0">
-  <script defer src="./install.js?v=0.17.0"></script>
-  <script type="module" src="./app.js?v=0.17.0"></script>
+  <link rel="stylesheet" href="./editor.css?v=0.18.0">
+  <script defer src="./install.js?v=0.18.0"></script>
+  <script type="module" src="./app.js?v=0.18.0"></script>
 </head>
 <body class="scrble">
   <nav class="ribbon" aria-label="Công cụ viết và vẽ">
@@ -215,13 +215,20 @@
       <button class="shape-cell" data-shape="tetrahedron" title="Hình tứ diện" aria-label="Hình tứ diện"><svg viewBox="0 0 24 24"><path d="m12 3 9 16H3zM12 3v16M3 19l9-5 9 5"/></svg></button>
       <button class="shape-cell" data-shape="pyramid" title="Hình chóp" aria-label="Hình chóp"><svg viewBox="0 0 24 24"><path d="m12 3 9 16H3zM12 3v11M5 16l7-2 7 2"/></svg></button>
     </div>
-    <div class="fill-row" aria-label="Tô màu">
+    <div class="fill-row" aria-label="Tô màu hình">
       <span class="fill-label">Tô màu</span>
-      <button type="button" class="fill-chip" data-fill="none" aria-pressed="true">Không</button>
-      <button type="button" class="fill-chip" data-fill="pen">Màu bút</button>
-      <button type="button" class="fill-chip" data-fill="custom">Chọn màu</button>
-      <input type="color" id="shape-fill-color" value="#c7d7ea" hidden>
+      <button type="button" class="fill-bucket" id="fill-bucket" aria-pressed="false" title="Tô màu hình (xô)" aria-label="Tô màu hình">
+        <svg class="bucket-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="bucket-body" d="M8 9h10l-1.2 9.2a1.5 1.5 0 0 1-1.5 1.3H10.7a1.5 1.5 0 0 1-1.5-1.3L8 9Z"/>
+          <path class="bucket-rim" d="M7.5 9h11"/>
+          <path class="bucket-handle" d="M10 9V7.2a2 2 0 0 1 2-2h0a2 2 0 0 1 1.4.6"/>
+          <path class="bucket-spill" d="M16.5 11.5c1.2.2 2.2 1 2.8 2.1.4.8.2 1.5-.5 1.3-.8-.2-1.4-1-1.7-1.8"/>
+        </svg>
+        <span class="fill-bucket-label">Không tô</span>
+      </button>
+      <input type="color" id="shape-fill-color" value="#c7d7ea" title="Chọn màu tô" aria-label="Chọn màu tô">
     </div>
+    <p class="shape-hint">Hình không gian (hộp, trụ, cầu…) mặc định <strong>nét đứt</strong>. Mặc định chỉ viền, bấm xô để tô màu.</p>
   </section>
 
   <section class="panel list-panel" id="more-panel" aria-label="Công cụ khác" hidden>

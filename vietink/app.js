@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.17.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.18.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -72,6 +72,7 @@ const shapeNames = {
 let shapeStroke = 'solid';
 let shapeFillMode = 'none'; // none | pen | custom
 let shapeFillColor = '#c7d7ea';
+const spatialShapes = new Set(['cube', 'cylinder', 'sphere', 'tetrahedron', 'pyramid']);
 
 const colors = [
   ['#1e3a8a', 'Navy'], ['#186b5f', 'Xanh ngọc'], ['#276cc2', 'Xanh lam'],
@@ -243,6 +244,8 @@ function setColor(color) {
     recentColors = [color, ...recentColors.filter((c) => c.toLowerCase() !== color.toLowerCase())].slice(0, 6);
     renderRecent();
   }
+  if (shapeFillMode === 'pen') applyShapeStyle();
+  else updateBucketUI?.();
   activate(Object.hasOwn(shapeNames, mode) ? mode : nib);
   savePreferences();
 }
@@ -397,9 +400,15 @@ for (const button of all('[data-nib]')) {
 for (const button of all('[data-shape]')) {
   button.onclick = () => {
     shape = button.dataset.shape;
-    if (button.dataset.stroke) shapeStroke = button.dataset.stroke;
+    if (button.dataset.stroke) {
+      shapeStroke = button.dataset.stroke;
+    } else if (spatialShapes.has(shape)) {
+      shapeStroke = 'dashed'; // hình không gian: nét đứt
+    } else {
+      shapeStroke = 'solid';
+    }
     for (const cell of all('.shape-cell')) {
-      cell.setAttribute('aria-pressed', cell === button);
+      cell.setAttribute('aria-pressed', String(cell === button));
     }
     applyShapeStyle();
     activate(shape);
@@ -412,6 +421,20 @@ function currentShapeFill() {
   return null;
 }
 
+/* applyShapeStyle defined with bucket UI below */
+
+
+function updateBucketUI() {
+  const btn = $('fill-bucket');
+  if (!btn) return;
+  const on = shapeFillMode !== 'none';
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const color = on ? (shapeFillMode === 'custom' ? shapeFillColor : brushes[nib].color) : 'transparent';
+  btn.style.setProperty('--bucket-fill', color === 'transparent' ? '#e5e7eb' : color);
+  const label = btn.querySelector('.fill-bucket-label');
+  if (label) label.textContent = on ? 'Đang tô' : 'Không tô';
+}
+
 function applyShapeStyle() {
   const fill = currentShapeFill();
   editor.setBrush({
@@ -420,29 +443,32 @@ function applyShapeStyle() {
     strokeStyle: shapeStroke,
     shapeFill: fill,
   });
-  for (const chip of all('[data-fill]')) {
-    chip.setAttribute('aria-pressed', chip.dataset.fill === shapeFillMode);
-  }
+  updateBucketUI();
 }
 
-for (const chip of all('[data-fill]')) {
-  chip.onclick = () => {
-    shapeFillMode = chip.dataset.fill;
-    if (shapeFillMode === 'custom') {
-      const input = $('shape-fill-color');
-      input.hidden = false;
-      input.click();
+const fillBucket = $('fill-bucket');
+if (fillBucket) {
+  fillBucket.onclick = () => {
+    if (shapeFillMode === 'none') {
+      shapeFillMode = 'pen'; // tô bằng màu bút đang chọn
+    } else {
+      shapeFillMode = 'none';
     }
     applyShapeStyle();
     if (Object.hasOwn(shapeNames, mode)) activate(shape);
   };
 }
-$('shape-fill-color').oninput = (event) => {
-  shapeFillColor = event.target.value;
-  shapeFillMode = 'custom';
-  applyShapeStyle();
-  if (Object.hasOwn(shapeNames, mode)) activate(shape);
-};
+const fillColorInput = $('shape-fill-color');
+if (fillColorInput) {
+  fillColorInput.oninput = (event) => {
+    shapeFillColor = event.target.value;
+    shapeFillMode = 'custom';
+    applyShapeStyle();
+    if (Object.hasOwn(shapeNames, mode)) activate(shape);
+  };
+  fillColorInput.onclick = (event) => event.stopPropagation();
+}
+
 
 $('stroke-width').oninput = (event) => {
   brushes[nib].width = Number(event.target.value);
@@ -819,6 +845,7 @@ forceChromeInteractive();
 window.addEventListener('pageshow', forceChromeInteractive);
 
 try {
+  updateBucketUI?.();
   activate(nib);
   renderState(editor.getState());
 } catch (err) {
