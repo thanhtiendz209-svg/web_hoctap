@@ -2,10 +2,10 @@ const storageKey = 'vietink-trial-2026-v2';
 const paperWidth = 900;
 const paperKinds = new Set(['lines', 'grid', 'dots', 'blank']);
 const shapeKinds = new Set([
-  'line', 'arrow', 'double_arrow',
-  'circle', 'ellipse', 'square', 'rect',
-  'triangle', 'right_triangle', 'diamond',
-  'pentagon', 'hexagon', 'heptagon', 'octagon', 'star',
+  'line', 'arrow',
+  'circle', 'ellipse', 'square', 'rect', 'parallelogram', 'diamond',
+  'triangle', 'right_triangle',
+  'cube', 'cylinder', 'sphere', 'tetrahedron', 'pyramid',
 ]);
 
 const brushKinds = new Set(['pen', 'fountain', 'pencil', 'marker']);
@@ -27,8 +27,16 @@ function blankPage(paper = 'lines') {
 
 function normalizeBg(bg) {
   if (!bg || typeof bg.src !== 'string') return null;
+  const layers = Array.isArray(bg.layers)
+    ? bg.layers.filter(l => l && typeof l.src === 'string').map(l => ({
+        src: l.src,
+        w: Number.isFinite(l.w) ? l.w : 0,
+        h: Number.isFinite(l.h) ? l.h : 0,
+      }))
+    : null;
   return {
     src: bg.src,
+    layers: layers && layers.length ? layers : undefined,
     x: Number.isFinite(bg.x) ? bg.x : 0,
     y: Number.isFinite(bg.y) ? bg.y : 0,
     scaleX: Number.isFinite(bg.scaleX) ? clamp(bg.scaleX, 0.15, 6) : (Number.isFinite(bg.scale) ? clamp(bg.scale, 0.15, 6) : 1),
@@ -291,6 +299,16 @@ function pointsForShape(mark) {
   const rx = (right - left) / 2;
   const ry = (bottom - top) / 2;
   if (type === 'rect' || type === 'square') return [a, b, c, d, a];
+  if (type === 'parallelogram') {
+    const skew = (right - left) * 0.28;
+    return [
+      { x: left + skew, y: top },
+      { x: right, y: top },
+      { x: right - skew, y: bottom },
+      { x: left, y: bottom },
+      { x: left + skew, y: top },
+    ];
+  }
   if (type === 'triangle') return [{ x: center.x, y: top }, c, d, { x: center.x, y: top }];
   if (type === 'right_triangle') return [a, c, d, a];
   if (type === 'diamond') {
@@ -302,11 +320,64 @@ function pointsForShape(mark) {
       { x: center.x, y: top },
     ];
   }
-  if (type === 'pentagon') return regularPolygon(center, rx, ry, 5);
-  if (type === 'hexagon') return regularPolygon(center, rx, ry, 6);
-  if (type === 'heptagon') return regularPolygon(center, rx, ry, 7);
-  if (type === 'octagon') return regularPolygon(center, rx, ry, 8);
-  if (type === 'star') return starPolygon(center, rx, ry, 5);
+  if (type === 'cube') {
+    const dx = (right - left) * 0.28;
+    const dy = (bottom - top) * 0.18;
+    const f1 = { x: left, y: top + dy };
+    const f2 = { x: right - dx, y: top + dy };
+    const f3 = { x: right - dx, y: bottom };
+    const f4 = { x: left, y: bottom };
+    const b1 = { x: left + dx, y: top };
+    const b2 = { x: right, y: top };
+    const b3 = { x: right, y: bottom - dy };
+    const b4 = { x: left + dx, y: bottom - dy };
+    return [f1, f2, f3, f4, f1, b1, b2, f2, b2, b3, f3, b3, b4, f4, b4, b1];
+  }
+  if (type === 'pyramid') {
+    const apex = { x: center.x, y: top };
+    const base1 = { x: left, y: bottom };
+    const base2 = { x: right, y: bottom };
+    const base3 = { x: center.x + rx * 0.35, y: bottom - ry * 0.35 };
+    return [apex, base1, base2, apex, base3, base2, base3, base1];
+  }
+  if (type === 'tetrahedron') {
+    const apex = { x: center.x, y: top };
+    const p1 = { x: left, y: bottom };
+    const p2 = { x: right, y: bottom };
+    const p3 = { x: center.x, y: center.y + ry * 0.35 };
+    return [apex, p1, p2, apex, p3, p1, p3, p2];
+  }
+  if (type === 'cylinder') {
+    const stepsC = 28;
+    const topRing = Array.from({ length: stepsC + 1 }, (_, i) => {
+      const t = i / stepsC * 2 * Math.PI;
+      return { x: center.x + Math.cos(t) * rx, y: top + ry * 0.22 + Math.sin(t) * ry * 0.22 };
+    });
+    const botRing = Array.from({ length: stepsC + 1 }, (_, i) => {
+      const t = i / stepsC * 2 * Math.PI;
+      return { x: center.x + Math.cos(t) * rx, y: bottom - ry * 0.22 + Math.sin(t) * ry * 0.22 };
+    });
+    return [
+      ...topRing,
+      { x: center.x + rx, y: top + ry * 0.22 },
+      { x: center.x + rx, y: bottom - ry * 0.22 },
+      ...botRing.reverse(),
+      { x: center.x - rx, y: bottom - ry * 0.22 },
+      { x: center.x - rx, y: top + ry * 0.22 },
+    ];
+  }
+  if (type === 'sphere') {
+    const stepsS = clamp(Math.ceil(Math.PI * (rx + ry) / 5), 24, 120);
+    const outer = Array.from({ length: stepsS + 1 }, (_, i) => {
+      const theta = i / stepsS * 2 * Math.PI;
+      return { x: center.x + Math.cos(theta) * rx, y: center.y + Math.sin(theta) * ry };
+    });
+    const equator = Array.from({ length: stepsS + 1 }, (_, i) => {
+      const theta = i / stepsS * 2 * Math.PI;
+      return { x: center.x + Math.cos(theta) * rx, y: center.y + Math.sin(theta) * ry * 0.35 };
+    });
+    return [...outer, ...equator];
+  }
   const steps = clamp(Math.ceil(Math.PI * (rx + ry) / 5), 24, 160);
   return Array.from({ length: steps + 1 }, (_, i) => {
     const theta = i / steps * 2 * Math.PI;
@@ -877,6 +948,26 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
   }
 
   function paintBackground(context, bg) {
+    if (Array.isArray(bg.layers) && bg.layers.length) {
+      const x = bg.x || 0;
+      const scaleX = bg.scaleX || 1;
+      const scaleY = bg.scaleY || 1;
+      let dest = bg.y || 0;
+      context.save();
+      for (const layer of bg.layers) {
+        const img = getImage(layer.src);
+        if (!(img.complete && img.naturalWidth)) {
+          img.onload = () => requestDraw();
+          continue;
+        }
+        const fullW = (layer.w || img.naturalWidth) * scaleX;
+        const fullH = (layer.h || img.naturalHeight) * scaleY;
+        context.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, x, dest, fullW, fullH);
+        dest += fullH; // seamless — no gap between PDF pages
+      }
+      context.restore();
+      return dest;
+    }
     const img = getImage(bg.src);
     if (!(img.complete && img.naturalWidth)) {
       img.onload = () => requestDraw();
@@ -1737,30 +1828,38 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
     const pdfjs = await loadPdfjs();
     const buffer = await file.arrayBuffer();
     const pdf = await pdfjs.getDocument({ data: buffer }).promise;
-    const maxPages = Math.min(pdf.numPages, 15);
-    const pages = [];
+    // All PDF pages in ONE continuous window (seamless scroll, no page split)
+    const maxPages = Math.min(pdf.numPages, 30);
+    const layers = [];
+    let totalH = 0;
+    let pageW = paperWidth - 40;
     for (let i = 1; i <= maxPages; i++) {
       const rendered = await renderPdfPage(pdf, i);
-      pages.push({
-        paper: 'blank',
-        height: Math.max(3200, rendered.h + 160),
-        marks: [],
-        bg: {
-          src: rendered.src,
-          x: 20,
-          y: 20,
-          scaleX: 1,
-          scaleY: 1,
-          w: rendered.w,
-          h: rendered.h,
-        },
-      });
+      layers.push({ src: rendered.src, w: rendered.w, h: rendered.h });
+      pageW = rendered.w;
+      totalH += rendered.h;
     }
-    if (!pages.length) throw new Error('PDF không có trang');
+    if (!layers.length) throw new Error('PDF không có trang');
+    const margin = 20;
+    const continuousHeight = Math.max(3200, margin + totalH + 280);
     pushHistory();
     note = {
       title: (file.name || 'PDF').replace(/\.pdf$/i, '') || 'PDF',
-      pages,
+      pages: [{
+        paper: 'blank',
+        height: continuousHeight,
+        marks: [],
+        bg: {
+          src: layers[0].src,
+          layers,
+          x: margin,
+          y: margin,
+          scaleX: 1,
+          scaleY: 1,
+          w: pageW,
+          h: totalH,
+        },
+      }],
       pageIndex: 0,
     };
     camera = fittedCamera();
@@ -1770,7 +1869,7 @@ export function createEditor(canvas, { onChange = () => {} } = {}) {
     redoStack = [];
     changed({ save: true });
     requestDraw();
-    return { pageCount: pages.length };
+    return { pageCount: layers.length };
   }
 
   function setBackgroundTransform({ scaleX, scaleY, x, y } = {}) {

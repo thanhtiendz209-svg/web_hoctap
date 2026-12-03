@@ -1,4 +1,4 @@
-import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.13.0';
+import { createEditor, eraserSizes, paintBrushPreview } from './editor.js?v=0.14.0';
 
 const icons = {
   new: '<path d="M12 19H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8l4 4v4m-5-8v5h5m0 5v7m-3.5-3.5h7"/>',
@@ -61,10 +61,12 @@ for (const host of all('[data-icon]')) host.insertAdjacentHTML('afterbegin', ico
 
 const nibNames = { pen: 'Bút bi', fountain: 'Bút mực', pencil: 'Bút chì', marker: 'Dạ quang' };
 const shapeNames = {
-  line: 'Đường thẳng', arrow: 'Mũi tên', double_arrow: 'Hai mũi tên',
-  circle: 'Hình tròn', ellipse: 'Hình elip', square: 'Hình vuông', rect: 'Hình chữ nhật',
-  triangle: 'Tam giác', right_triangle: 'Tam giác vuông', diamond: 'Hình thoi',
-  pentagon: 'Ngũ giác', hexagon: 'Lục giác', heptagon: 'Thất giác', octagon: 'Bát giác', star: 'Hình sao',
+  line: 'Đường thẳng', arrow: 'Mũi tên',
+  circle: 'Hình tròn', ellipse: 'Hình elip',
+  square: 'Hình vuông', rect: 'Hình chữ nhật', parallelogram: 'Hình bình hành', diamond: 'Hình thoi',
+  triangle: 'Tam giác', right_triangle: 'Tam giác vuông',
+  cube: 'Hình hộp', cylinder: 'Hình trụ', sphere: 'Hình cầu',
+  tetrahedron: 'Hình tứ diện', pyramid: 'Hình chóp',
 };
 let shapeStroke = 'solid';
 let shapeFillMode = 'none'; // none | pen | custom
@@ -185,7 +187,7 @@ function activate(next) {
   const moreSvg = more?.querySelector('svg');
   if (moreSvg) moreSvg.outerHTML = icon(actionIcon);
   const moreLabel = more?.querySelector('span');
-  if (moreLabel) moreLabel.textContent = mode === 'pan' ? 'Cuộn' : mode === 'laser' ? 'Laser' : 'Thêm';
+  if (moreLabel) moreLabel.textContent = mode === 'pan' ? 'Di chuyển' : mode === 'laser' ? 'Bút laser' : 'Thêm';
   if (more) more.setAttribute('aria-pressed', actionIcon !== 'more');
   updateBrush();
   if (Object.hasOwn(shapeNames, next)) applyShapeStyle();
@@ -707,7 +709,7 @@ $('pdf-input').onchange = async (event) => {
   try {
     const result = await editor.importPdfFile(file);
     activate('bg-stretch');
-    alert('Đã nạp PDF. Bấm Chèn dòng, đặt chuột hoặc tay vào chỗ cần tách rồi kéo xuống.');
+    alert('Đã nạp toàn bộ trang PDF vào một cửa sổ liên tục. Cuộn để xem hết; bấm Chèn dòng rồi kéo để tách chỗ viết.');
   } catch (err) {
     alert(err.message || String(err));
   }
